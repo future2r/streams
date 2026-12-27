@@ -50,6 +50,28 @@ class StationDetailsTest {
     }
 
     @Test
+    void groupsOfferTheCollectorsTheyCanUse() {
+        final var function = details(new Pipeline(new Station(Operation.PERSONS), new Station(Operation.GROUPING_BY)
+                .with(Parameter.FUNCTION, "city")), 1).fields().stream()
+                .filter(field -> field.parameter() == Parameter.DOWNSTREAM_FUNCTION).findFirst().orElseThrow();
+
+        assertEquals(List.of("hasPets", "personName", "personAge", "city", "personPets", "identity", "pets", "twice"),
+                function.options().stream().map(StationDetails.Option::value).toList());
+        assertEquals(List.of("filtering", "mapping", "flatMapping"), function.options().stream()
+                .map(StationDetails.Option::label).filter(label -> label.contains(": "))
+                .map(label -> label.substring(0, label.indexOf(':'))).distinct().toList());
+    }
+
+    @Test
+    void anIntStreamSortsOnlyInOneDirection() {
+        final var details = details(new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.MAP_TO_INT),
+                new Station(Operation.SORTED)), 2);
+
+        assertEquals("IntStream → IntStream", details.types());
+        assertTrue(details.fields().stream().allMatch(field -> field.options().size() == 1));
+    }
+
+    @Test
     void tellsWhereCharacteristicsAreLost() {
         final var pipeline = new Pipeline(new Station(Operation.RANGE), new Station(Operation.FILTER),
                 new Station(Operation.MAP), new Station(Operation.DISTINCT), new Station(Operation.TO_LIST));

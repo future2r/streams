@@ -67,8 +67,13 @@ final class DetailsLayout {
         }
         return IntStream.range(0, stations.size()).filter(index -> {
             final var operation = stations.get(index).operation();
-            return isBranching(operation) || operation.isTransforming() && operation != Operation.MAP;
+            return isBranching(operation) || operation.isTransforming() && !isMap(operation);
         }).findFirst();
+    }
+
+    /// Tells whether an operation makes exactly one element of every other.
+    private static boolean isMap(final Operation operation) {
+        return operation == Operation.MAP || operation == Operation.MAP_TO_INT || operation == Operation.MAP_TO_OBJ;
     }
 
     /// Tells whether an operation distributes the elements to several containers.
@@ -104,7 +109,7 @@ final class DetailsLayout {
             case FLAT_MAP, MAP_MULTI -> "diagram.details.flat";
             case WINDOW_FIXED, WINDOW_SLIDING -> "diagram.details.window";
             case SCAN, FOLD -> "diagram.details.combine";
-            case MAP, MAP_CONCURRENT -> "diagram.details.map";
+            case MAP, MAP_TO_INT, MAP_TO_OBJ, MAP_CONCURRENT -> "diagram.details.map";
             case TEEING -> "diagram.details.teeing";
             default -> "diagram.details.group";
         };

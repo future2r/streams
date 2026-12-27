@@ -153,6 +153,14 @@ public final class Blocks {
         return ALL.stream().filter(block -> block.kind() == kind && block.id().equals(id)).findFirst();
     }
 
+    /// Finds a block for the parameter [Parameter#DOWNSTREAM_FUNCTION].
+    ///
+    /// @param id its id
+    /// @return the mapper, predicate or flattener without an argument, or empty if there is none
+    static Optional<Block> findDownstreamFunction(final String id) {
+        return ALL.stream().filter(block -> block.id().equals(id) && block.isDownstreamFunction()).findFirst();
+    }
+
     static Object identityOf(final Block operator) {
         return Optional.ofNullable(IDENTITIES.get(operator.id())).orElseThrow();
     }

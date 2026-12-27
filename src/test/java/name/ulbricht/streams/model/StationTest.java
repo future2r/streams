@@ -1,6 +1,8 @@
 package name.ulbricht.streams.model;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -46,14 +48,29 @@ class StationTest {
     }
 
     @Test
+    void aStationIsAdaptedToAnIntStream() {
+        final var sorted = new Station(Operation.SORTED).with(Parameter.FUNCTION, "length")
+                .with(Parameter.DESCENDING, "true");
+        assertTrue(sorted.adaptedTo(ValueType.INT).isNaturalOrder());
+        assertEquals("square", new Station(Operation.MAP).with(Parameter.FUNCTION, "toHex").adaptedTo(ValueType.INT)
+                .get(Parameter.FUNCTION));
+        assertEquals("identity", new Station(Operation.GROUPING_BY).with(Parameter.DOWNSTREAM_FUNCTION, "pets")
+                .adaptedTo(ValueType.STRING).get(Parameter.DOWNSTREAM_FUNCTION));
+    }
+
+    @Test
     void everyOperationHasAStationThatFitsWhatItAccepts() {
-        final var types = Map.of(ValueType.INTEGER, new Station(Operation.NUMBERS),
-                ValueType.STRING, new Station(Operation.WORDS), ValueType.PERSON, new Station(Operation.PERSONS));
+        final var types = Map.of(ValueType.INTEGER, List.of(new Station(Operation.NUMBERS)),
+                ValueType.STRING, List.of(new Station(Operation.WORDS)),
+                ValueType.PERSON, List.of(new Station(Operation.PERSONS)),
+                ValueType.INT, List.of(new Station(Operation.NUMBERS), new Station(Operation.MAP_TO_INT)));
         types.forEach((type, source) -> {
             for (final var operation : Operation.values()) {
                 if (!operation.isSource()) {
-                    assertEquals(Analysis.accepts(operation, type), Analysis.of(new Pipeline(source,
-                            Station.fitting(operation, type))).isRunnable(), operation + " " + type.javaName());
+                    final var stations = new ArrayList<>(source);
+                    stations.add(Station.fitting(operation, type));
+                    assertEquals(Analysis.accepts(operation, type), Analysis.of(new Pipeline(stations, false))
+                            .isRunnable(), operation + " " + type.javaName());
                 }
             }
         });

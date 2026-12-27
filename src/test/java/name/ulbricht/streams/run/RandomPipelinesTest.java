@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.BinaryOperator;
+import java.util.stream.BaseStream;
 import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
 import java.util.stream.IntStream;
@@ -64,7 +65,7 @@ class RandomPipelinesTest {
                         .map(step -> step.station() + ":" + step.token().orElseThrow().value()).toList(),
                         () -> JavaCode.of(pipeline).toString());
             }
-            assertEquals(Terminals.evaluate(pipeline.terminal().orElseThrow(), values), recording.result());
+            assertEquals(Terminals.evaluate(pipeline, values), recording.result());
             compared++;
         }
         assertTrue(compared > COUNT / 4);
@@ -152,12 +153,43 @@ class RandomPipelinesTest {
     }
 
     private static Stream<Object> realStream(final Pipeline pipeline, final List<String> log) {
-        var stream = realSource(pipeline.stations().getFirst()).peek(value -> log.add("0:" + value));
+        BaseStream<?, ?> stream = realSource(pipeline.stations().getFirst()).peek(value -> log.add("0:" + value));
         for (var i = 1; i < pipeline.stations().size() - 1; i++) {
             final var index = i;
-            stream = append(stream, pipeline.stations().get(i)).peek(value -> log.add(index + ":" + value));
+            final var next = stream instanceof final IntStream ints ? append(ints, pipeline.stations().get(i))
+                    : appendAny(object((Stream<?>) stream), pipeline.stations().get(i));
+            stream = next instanceof final IntStream ints ? ints.peek(value -> log.add(index + ":" + value))
+                    : object((Stream<?>) next).peek(value -> log.add(index + ":" + value));
         }
-        return stream;
+        return stream instanceof final IntStream ints ? object(ints.boxed()) : object((Stream<?>) stream);
+    }
+
+    private static BaseStream<?, ?> appendAny(final Stream<Object> stream, final Station station) {
+        return station.operation() != Operation.MAP_TO_INT ? append(stream, station) : stream.mapToInt(value ->
+                (Integer) station.function().orElseThrow().mapper(station.argument()).apply(value));
+    }
+
+    private static BaseStream<?, ?> append(final IntStream stream, final Station station) {
+        final var function = station.function();
+        final var argument = station.argument();
+        return switch (station.operation()) {
+            case FILTER -> stream.filter(function.orElseThrow().predicate(argument)::test);
+            case MAP -> stream.map(value -> (Integer) function.orElseThrow().mapper(argument).apply(value));
+            case MAP_TO_OBJ -> stream.mapToObj(value -> function.orElseThrow().mapper(argument).apply(value));
+            case BOXED -> stream.boxed();
+            case FLAT_MAP -> stream.flatMap(value -> function.orElseThrow().flattener(argument).apply(value)
+                    .mapToInt(Integer.class::cast));
+            case MAP_MULTI -> stream.mapMulti((value, sink) -> function.orElseThrow().flattener(argument).apply(value)
+                    .forEach(element -> sink.accept((Integer) element)));
+            case PEEK -> stream;
+            case SORTED -> stream.sorted();
+            case DISTINCT -> stream.distinct();
+            case LIMIT -> stream.limit(station.number(Parameter.COUNT));
+            case SKIP -> stream.skip(station.number(Parameter.COUNT));
+            case TAKE_WHILE -> stream.takeWhile(function.orElseThrow().predicate(argument)::test);
+            case DROP_WHILE -> stream.dropWhile(function.orElseThrow().predicate(argument)::test);
+            default -> throw new IllegalArgumentException(station.toString());
+        };
     }
 
     private static Stream<Object> realSource(final Station source) {

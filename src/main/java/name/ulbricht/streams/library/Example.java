@@ -23,6 +23,9 @@ public enum Example {
     /// Removes duplicates and sorts by a key.
     DISTINCT_AND_SORTED("distinctAndSorted", Topic.BASICS),
 
+    /// Calculates the mean age of the adults.
+    AVERAGE_AGE("averageAge", Topic.BASICS),
+
     /// Appends a stream to another one.
     CONCAT("concat", Topic.JOINING_AND_SPLITTING),
 
@@ -37,6 +40,12 @@ public enum Example {
 
     /// Separates adults from children.
     PARTITIONING("partitioning", Topic.COLLECTORS),
+
+    /// Leaves out numbers only within their groups.
+    EMPTY_GROUP("emptyGroup", Topic.COLLECTORS),
+
+    /// Collects the pets of the persons of each city.
+    PETS_BY_CITY("petsByCity", Topic.COLLECTORS),
 
     /// Calculates two results at once.
     TEEING("teeing", Topic.COLLECTORS),

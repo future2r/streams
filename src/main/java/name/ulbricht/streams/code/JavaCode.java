@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Block;
 import name.ulbricht.streams.model.Blocks;
 import name.ulbricht.streams.model.Downstream;
@@ -17,6 +18,7 @@ import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.model.SampleFiles;
 import name.ulbricht.streams.model.Species;
 import name.ulbricht.streams.model.Station;
+import name.ulbricht.streams.model.ValueType;
 import name.ulbricht.streams.model.Values;
 
 /// A pipeline as Java code.
@@ -50,10 +52,12 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     /// @param path the expression for the path of the file, if the source is one
     private static JavaCode of(final Pipeline pipeline, final String path) {
         final var lines = new ArrayList<String>();
-        for (final var station : pipeline.stations()) {
+        final var findings = Analysis.of(pipeline).stations();
+        for (var i = 0; i < findings.size(); i++) {
+            final var station = pipeline.stations().get(i);
             lines.add(station.operation().isSource()
                     ? variable(pipeline) + source(station) + (pipeline.parallel() ? ".parallel()" : "")
-                    : "        ." + call(station));
+                    : "        ." + call(station, findings.get(i).input().filter(ValueType.INT::equals).isPresent()));
         }
         lines.addLast(lines.removeLast() + ";");
         return switch (pipeline.source().orElseThrow().operation()) {
@@ -181,12 +185,27 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
         return "Stream." + (literals.isEmpty() ? "<" + type + ">" : "") + "of(" + String.join(", ", literals) + ")";
     }
 
-    private static String call(final Station station) {
-        final var call = station.operation().javaName() + "(" + arguments(station) + ")";
+    /// Writes the call of a station.
+    ///
+    /// @param ints whether it is a method of an `IntStream`
+    private static String call(final Station station, final boolean ints) {
+        final var call = station.operation().javaName() + "(" + (ints ? intArguments(station) : arguments(station))
+                + ")";
         return switch (station.operation().group()) {
             case GATHERER -> "gather(Gatherers." + call + ")";
             case COLLECTOR -> "collect(Collectors." + call + ")";
             default -> call;
+        };
+    }
+
+    private static String intArguments(final Station station) {
+        return switch (station.operation()) {
+            // only the natural order
+            case MIN, MAX -> "";
+            // the new elements are those of another IntStream
+            case FLAT_MAP, MAP_MULTI -> arguments(station).replace(".boxed()", "")
+                    .replace("Stream.of(", "IntStream.of(");
+            default -> arguments(station);
         };
     }
 
@@ -197,7 +216,7 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
             case MAP_CONCURRENT -> station.number(Parameter.SIZE) + ", " + function(station);
             case GROUPING_BY, PARTITIONING_BY -> function(station) + (isPlainList(station) ? ""
                     : ", " + downstream(station, Parameter.DOWNSTREAM));
-            case TO_MAP -> function(station) + ", " + station.mapper(Parameter.VALUE_FUNCTION).orElseThrow().code("");
+            case TO_MAP -> function(station) + ", " + station.valueFunction().orElseThrow().code("");
             case JOINING -> Literals.quote(station.get(Parameter.SEPARATOR));
             case TEEING -> downstream(station, Parameter.DOWNSTREAM) + ", "
                     + downstream(station, Parameter.SECOND_DOWNSTREAM) + ", (a, b) -> a + \" / \" + b";
@@ -222,7 +241,7 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
 
     private static String downstream(final Station station, final Parameter parameter) {
         final var mapper = station.parameters().containsKey(Parameter.DOWNSTREAM_FUNCTION)
-                ? station.mapper(Parameter.DOWNSTREAM_FUNCTION).orElseThrow()
+                ? station.downstreamFunction().orElseThrow()
                 : Blocks.find(Block.Kind.MAPPER, Blocks.IDENTITY).orElseThrow();
         return station.downstream(parameter).orElseThrow().code(mapper);
     }

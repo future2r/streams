@@ -127,7 +127,7 @@ public final class Recorder {
         }
         try {
             final var result = this.pipeline.parallel() ? runParallel(terminal.get(), stream)
-                    : Terminals.evaluate(terminal.get(), stream.map(Token::value));
+                    : Terminals.evaluate(this.pipeline, stream.map(Token::value));
             return finish(Recording.Ending.COMPLETED, result, Optional.empty());
         } catch (final RuntimeException e) {
             return this.tooLong ? finish(Recording.Ending.STOPPED, Optional.empty(), Optional.empty())
@@ -140,8 +140,8 @@ public final class Recorder {
     private Optional<Object> runParallel(final Station terminal, final Stream<Token> stream) {
         try (var pool = new ForkJoinPool(THREADS)) {
             return pool.invoke(ForkJoinTask.adapt(() -> isCombined(terminal)
-                    ? Terminals.evaluate(terminal, collect(stream).tokens().stream().map(Token::value))
-                    : Terminals.evaluate(terminal, stream.map(Token::value))));
+                    ? Terminals.evaluate(this.pipeline, collect(stream).tokens().stream().map(Token::value))
+                    : Terminals.evaluate(this.pipeline, stream.map(Token::value))));
         }
     }
 
@@ -295,7 +295,7 @@ public final class Recorder {
                 final var condition = function.orElseThrow().predicate(argument);
                 yield stream.filter(token -> condition.test(token.value()));
             }
-            case MAP -> {
+            case MAP, MAP_TO_INT, MAP_TO_OBJ -> {
                 final var mapper = function.orElseThrow().mapper(argument);
                 yield stream.map(token -> derive(token, mapper.apply(token.value())));
             }
@@ -308,8 +308,8 @@ public final class Recorder {
                 yield stream.<Token>mapMulti((token, sink) ->
                         flattener.apply(token.value()).forEach(value -> sink.accept(derive(token, value))));
             }
-            // the recording itself looks at every element
-            case PEEK -> stream;
+            // the recording itself looks at every element, and all of them are objects
+            case PEEK, BOXED -> stream;
             // the comparator hides a natural order from the stream: see Analysis.isAlreadySorted
             case SORTED -> {
                 final var order = Terminals.comparator(station);

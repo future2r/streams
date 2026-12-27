@@ -67,31 +67,53 @@ public enum Downstream {
 
     /// Creates the collector.
     ///
-    /// @param function the mapper to apply to every element first
+    /// @param function the mapper, predicate or flattener to apply to every element first
     /// @return the collector
     public Collector<Object, ?, Object> collector(final Block function) {
-        final var mapper = function.mapper("");
+        return switch (function.kind()) {
+            case PREDICATE -> Collectors.filtering(function.predicate(""), collector());
+            case FLATTENER -> Collectors.flatMapping(function.flattener(""), collector());
+            default -> Collectors.mapping(function.mapper(""), collector());
+        };
+    }
+
+    private Collector<Object, ?, Object> collector() {
         return switch (this) {
-            case TO_LIST -> object(Collectors.mapping(mapper, Collectors.toList()));
-            case TO_SET -> object(Collectors.mapping(mapper, Collectors.toSet()));
+            case TO_LIST -> object(Collectors.toList());
+            case TO_SET -> object(Collectors.toSet());
             case COUNTING -> object(Collectors.counting());
-            case JOINING -> object(Collectors.mapping(value -> (String) mapper.apply(value),
-                    Collectors.joining(", ")));
-            case SUMMING -> object(Collectors.summingInt(value -> (Integer) mapper.apply(value)));
-            case AVERAGING -> object(Collectors.averagingInt(value -> (Integer) mapper.apply(value)));
+            case JOINING -> object(Collectors.mapping(String.class::cast, Collectors.joining(", ")));
+            case SUMMING -> object(Collectors.summingInt(Integer.class::cast));
+            case AVERAGING -> object(Collectors.averagingInt(Integer.class::cast));
         };
     }
 
     /// Returns the collector as Java code.
     ///
-    /// @param function the mapper to apply to every element first
+    /// @param function the mapper, predicate or flattener to apply to every element first
     /// @return an expression
     public String code(final Block function) {
+        if (function.kind() != Block.Kind.MAPPER) {
+            return "Collectors." + methodOf(function) + "(" + function.code("") + ", "
+                    + this.code.replace("$", "x -> x") + ")";
+        }
         if (this == SUMMING || this == AVERAGING) {
             return this.code.replace("$", function.code(""));
         }
         return function.id().equals(Blocks.IDENTITY) || this == COUNTING ? this.code
-                : "Collectors.mapping(" + function.code("") + ", " + this.code + ")";
+                : "Collectors." + methodOf(function) + "(" + function.code("") + ", " + this.code + ")";
+    }
+
+    /// Returns the method that applies a block to the elements before they are collected.
+    ///
+    /// @param function a mapper, predicate or flattener
+    /// @return the name of the method of `Collectors`
+    public static String methodOf(final Block function) {
+        return switch (function.kind()) {
+            case PREDICATE -> "filtering";
+            case FLATTENER -> "flatMapping";
+            default -> "mapping";
+        };
     }
 
     private static <T> Collector<Object, ?, Object> object(final Collector<Object, ?, T> collector) {

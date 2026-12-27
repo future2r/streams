@@ -5,15 +5,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Block;
 import name.ulbricht.streams.model.Blocks;
 import name.ulbricht.streams.model.Parameter;
+import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.model.Station;
+import name.ulbricht.streams.model.ValueType;
 
 /// Applies the operations that work on the plain values.
 public final class Terminals {
@@ -54,7 +58,7 @@ public final class Terminals {
             }
             case TO_MAP -> {
                 final var key = terminal.function().orElseThrow().mapper(terminal.argument());
-                final var value = terminal.mapper(Parameter.VALUE_FUNCTION).orElseThrow().mapper("");
+                final var value = terminal.valueFunction().orElseThrow().mapper("");
                 // a second element with the same key makes the collector fail: the first one stays the value
                 yield tokens.stream().collect(Collectors.groupingBy(token -> key.apply(token.value()),
                         LinkedHashMap::new, Collectors.toList())).entrySet().stream()
@@ -85,14 +89,15 @@ public final class Terminals {
     /// Returns the result of a terminal operation for some elements. With the elements that have arrived so far, this
     /// is the intermediate result.
     ///
-    /// @param terminal a valid terminal station
-    /// @param values   the elements
+    /// @param pipeline a pipeline that can run, with a terminal operation
+    /// @param values   the elements that arrive there
     /// @return the result, or empty if the operation returns nothing
-    public static Optional<Object> evaluate(final Station terminal, final List<?> values) {
-        return evaluate(terminal, values.stream().map(value -> value));
+    public static Optional<Object> evaluate(final Pipeline pipeline, final List<?> values) {
+        return evaluate(pipeline, values.stream().map(value -> value));
     }
 
-    static Optional<Object> evaluate(final Station terminal, final Stream<Object> values) {
+    static Optional<Object> evaluate(final Pipeline pipeline, final Stream<Object> values) {
+        final var terminal = pipeline.terminal().orElseThrow();
         return Optional.ofNullable(switch (terminal.operation()) {
             case TO_LIST -> values.toList();
             case COUNT -> values.count();
@@ -100,13 +105,15 @@ public final class Terminals {
                 final var operator = terminal.function().orElseThrow();
                 yield values.reduce(operator.identity(), operator.operator());
             }
-            case MIN -> values.min(comparator(terminal));
-            case MAX -> values.max(comparator(terminal));
+            case MIN -> optional(pipeline, values.min(comparator(terminal)));
+            case MAX -> optional(pipeline, values.max(comparator(terminal)));
+            case SUM -> values.mapToInt(Integer.class::cast).sum();
+            case AVERAGE -> values.mapToInt(Integer.class::cast).average();
             case ANY_MATCH -> values.anyMatch(terminal.function().orElseThrow().predicate(terminal.argument()));
             case ALL_MATCH -> values.allMatch(terminal.function().orElseThrow().predicate(terminal.argument()));
             case NONE_MATCH -> values.noneMatch(terminal.function().orElseThrow().predicate(terminal.argument()));
-            case FIND_FIRST -> values.findFirst();
-            case FIND_ANY -> values.findAny();
+            case FIND_FIRST -> optional(pipeline, values.findFirst());
+            case FIND_ANY -> optional(pipeline, values.findAny());
             case FOR_EACH -> {
                 values.forEach(_ -> {
                     // the recording shows the elements
@@ -119,7 +126,7 @@ public final class Terminals {
                     terminal.function().orElseThrow().predicate(terminal.argument()), downstream(terminal)));
             case TO_MAP -> values.collect(Collectors.toMap(
                     terminal.function().orElseThrow().mapper(terminal.argument()),
-                    terminal.mapper(Parameter.VALUE_FUNCTION).orElseThrow().mapper("")));
+                    terminal.valueFunction().orElseThrow().mapper("")));
             case TO_SET -> values.collect(Collectors.toSet());
             case JOINING -> values.map(String.class::cast)
                     .collect(Collectors.joining(terminal.get(Parameter.SEPARATOR)));
@@ -133,9 +140,17 @@ public final class Terminals {
         });
     }
 
+    /// Returns an element in the way the stream does it: an `IntStream` has an optional type of its own.
+    private static Object optional(final Pipeline pipeline, final Optional<Object> value) {
+        if (!Analysis.of(pipeline).stations().getLast().input().equals(Optional.of(ValueType.INT))) {
+            return value;
+        }
+        return value.map(number -> OptionalInt.of((Integer) number)).orElseGet(OptionalInt::empty);
+    }
+
     private static Collector<Object, ?, Object> downstream(final Station station) {
         return station.downstream(Parameter.DOWNSTREAM).orElseThrow()
-                .collector(station.mapper(Parameter.DOWNSTREAM_FUNCTION).orElseThrow());
+                .collector(station.downstreamFunction().orElseThrow());
     }
 
     private static ToIntFunction<Object> number(final Station station) {

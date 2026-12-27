@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.spi.ToolProvider;
 import java.util.stream.Collectors;
 
@@ -39,6 +40,7 @@ class JavaCodeTest {
     /// The stations that lead to elements of a type.
     private static final Map<ValueType, List<Station>> SOURCES = Map.of(
             ValueType.INTEGER, List.of(new Station(Operation.NUMBERS)),
+            ValueType.INT, List.of(new Station(Operation.NUMBERS), new Station(Operation.MAP_TO_INT)),
             ValueType.STRING, List.of(new Station(Operation.WORDS)),
             ValueType.PERSON, List.of(new Station(Operation.PERSONS)),
             ValueType.PET, List.of(new Station(Operation.PERSONS), function(Operation.FLAT_MAP, "pets")),
@@ -71,6 +73,25 @@ class JavaCodeTest {
                         .gather(Gatherers.scan(() -> 0, Integer::sum))
                         .collect(Collectors.groupingBy(x -> x % 3, Collectors.counting()));""",
                 JavaCode.of(pipeline).toString());
+    }
+
+    @Test
+    void anIntStreamHasMethodsOfItsOwn() {
+        final var numbers = new Station(Operation.NUMBERS).with(Parameter.VALUES, "1, 2");
+        final var toInt = new Station(Operation.MAP_TO_INT);
+        assertEquals("""
+                var result = Stream.of(1, 2)
+                        .mapToInt(x -> x)
+                        .flatMap(x -> IntStream.rangeClosed(1, x))
+                        .sorted()
+                        .max();""", JavaCode.of(new Pipeline(numbers, toInt, new Station(Operation.FLAT_MAP),
+                            new Station(Operation.SORTED), new Station(Operation.MAX))).toString());
+        final var grouping = new Station(Operation.GROUPING_BY).with(Parameter.DOWNSTREAM_FUNCTION, "even")
+                .with(Parameter.DOWNSTREAM, "summing");
+        assertEquals("""
+                var result = Stream.of(1, 2)
+                        .collect(Collectors.groupingBy(x -> x % 3, Collectors.filtering(x -> x % 2 == 0, \
+                Collectors.summingInt(x -> x))));""", JavaCode.of(new Pipeline(numbers, grouping)).toString());
     }
 
     @Test
@@ -154,6 +175,10 @@ class JavaCodeTest {
                     stations.add(station);
                     if (Analysis.of(new Pipeline(stations, false)).isRunnable()) {
                         if (!operation.isTerminal()) {
+                            final var output = Analysis.of(new Pipeline(stations, false)).stations().getLast().output();
+                            if (output.equals(Optional.of(ValueType.INT))) {
+                                stations.add(new Station(Operation.BOXED));
+                            }
                             stations.add(toList);
                         }
                         if (operation != Operation.FOR_EACH || source.size() == 1) {
@@ -187,7 +212,8 @@ class JavaCodeTest {
                 for (final var downstream : Downstream.values()) {
                     all.add(station.with(parameter, downstream.id()));
                     if (operation != Operation.TEEING) {
-                        for (final var mapper : List.of("identity", "length", "personAge", "petName", "size")) {
+                        for (final var mapper : List.of("identity", "length", "personAge", "petName", "size",
+                                "even", "notBlank", "hasPets", "upTo", "words", "pets", "elements")) {
                             all.add(station.with(Parameter.FUNCTION, station.get(Parameter.FUNCTION).equals("even")
                                     ? "hasPets" : "identity").with(parameter, downstream.id())
                                     .with(Parameter.DOWNSTREAM_FUNCTION, mapper));

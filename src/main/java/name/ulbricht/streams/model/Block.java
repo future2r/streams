@@ -77,20 +77,27 @@ public final class Block {
         return this.defaultArgument;
     }
 
+    /// Tells whether the block can be applied to the elements of a group, before they are collected.
+    ///
+    /// @return `true` for a mapper, a predicate and a flattener without an argument
+    public boolean isDownstreamFunction() {
+        return this.kind != Kind.OPERATOR && this.argument == Argument.NONE;
+    }
+
     /// Tells whether the block can be applied to values of a type.
     ///
     /// @param type the type of the values
     /// @return `true` if it can
     public boolean accepts(final ValueType type) {
-        return this.input.test(type);
+        return this.input.test(type.boxed());
     }
 
-    /// Returns the type of the values the block makes.
+    /// Returns the type of the values the block makes. It works with objects, so this is never `int`.
     ///
     /// @param type the type of the values it gets, which it has to accept
     /// @return the type; for a predicate, that of the values it gets
     public ValueType outputType(final ValueType type) {
-        return this.output.apply(type);
+        return this.output.apply(type.boxed());
     }
 
     /// Returns the function of a [Kind#PREDICATE].

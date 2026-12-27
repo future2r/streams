@@ -48,7 +48,7 @@ public enum Parameter {
     /// The id of the mapper that makes the values of a map.
     VALUE_FUNCTION,
 
-    /// The id of the mapper that is applied to the elements of a group.
+    /// The id of the block that is applied to the elements of a group: a mapper, a predicate or a flattener.
     DOWNSTREAM_FUNCTION,
 
     /// The id of the [Downstream] collector.

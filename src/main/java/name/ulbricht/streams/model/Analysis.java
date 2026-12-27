@@ -51,7 +51,7 @@ public record Analysis(List<Finding> stations) {
                     ? Optional.of(new Problem(Problem.Kind.NO_SOURCE, Optional.empty())) : check(station, input);
             type = problem.isPresent() ? Optional.empty() : outputType(station, input);
             characteristics = type.isEmpty() ? EnumSet.noneOf(Characteristic.class)
-                    : characteristicsAfter(station, characteristics);
+                    : characteristicsAfter(station, input, characteristics);
             findings.add(new Finding(input, type, problem, characteristics));
         }
         return new Analysis(findings);
@@ -83,11 +83,14 @@ public record Analysis(List<Finding> stations) {
             case REDUCE -> input.javaName();
             case COUNT -> "long";
             case ANY_MATCH, ALL_MATCH, NONE_MATCH -> "boolean";
-            case MIN, MAX, FIND_FIRST, FIND_ANY -> "Optional<" + input.javaName() + ">";
+            case MIN, MAX, FIND_FIRST, FIND_ANY -> input.equals(ValueType.INT) ? "OptionalInt"
+                    : "Optional<" + input.javaName() + ">";
+            case SUM -> "int";
+            case AVERAGE -> "OptionalDouble";
             case GROUPING_BY -> "Map<" + functionType(terminal, input) + ", " + downstreamType(terminal, input) + ">";
             case PARTITIONING_BY -> "Map<Boolean, " + downstreamType(terminal, input) + ">";
             case TO_MAP -> "Map<" + functionType(terminal, input) + ", "
-                    + terminal.mapper(Parameter.VALUE_FUNCTION).orElseThrow().outputType(input).javaName() + ">";
+                    + terminal.valueFunction().orElseThrow().outputType(input).javaName() + ">";
             case JOINING, TEEING -> "String";
             case SUMMING -> "Integer";
             case AVERAGING -> "Double";
@@ -136,8 +139,13 @@ public record Analysis(List<Finding> stations) {
         return switch (operation) {
             // every element has to be a valid input for the next one
             case ITERATE -> block.outputType(input).equals(input);
-            case SUMMING, AVERAGING -> block.outputType(input).equals(ValueType.INTEGER);
-            default -> !operation.isComparing() || block.outputType(input).isComparable();
+            case SUMMING, AVERAGING, MAP_TO_INT -> block.outputType(input).equals(ValueType.INTEGER);
+            // an IntStream stays one
+            case MAP, FLAT_MAP, MAP_MULTI -> !input.equals(ValueType.INT)
+                    || block.outputType(input).equals(ValueType.INTEGER);
+            // an IntStream takes no comparator
+            default -> !operation.isComparing() || (input.equals(ValueType.INT) ? block.id().equals(Blocks.IDENTITY)
+                    : block.outputType(input).isComparable());
         };
     }
 
@@ -147,10 +155,22 @@ public record Analysis(List<Finding> stations) {
     /// @param input     the type of the elements
     /// @return `true` if it can, with a suitable function
     public static boolean accepts(final Operation operation, final ValueType input) {
+        if (streamProblem(operation, input).isPresent()) {
+            return false;
+        }
         return operation == Operation.JOINING ? input.equals(ValueType.STRING)
                 : operation.functionKind().isEmpty() || Blocks.all().stream()
                         .anyMatch(block -> block.kind() == operation.functionKind().get()
                                 && accepts(operation, block, input));
+    }
+
+    /// Checks whether the stream has the operation at all.
+    private static Optional<Problem> streamProblem(final Operation operation, final ValueType input) {
+        if (input.equals(ValueType.INT) ? operation.isForInts() : operation.isForObjects()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Problem(input.equals(ValueType.INT) ? Problem.Kind.NOT_FOR_INT_STREAM
+                : Problem.Kind.ONLY_FOR_INT_STREAM, Optional.empty()));
     }
 
     private static Optional<Problem> check(final Station station, final Optional<ValueType> input) {
@@ -165,10 +185,16 @@ public record Analysis(List<Finding> stations) {
     }
 
     private static Optional<Problem> checkType(final Station station, final ValueType input) {
+        final var streamProblem = streamProblem(station.operation(), input);
+        if (streamProblem.isPresent()) {
+            return streamProblem;
+        }
         for (final var parameter : station.parameters().keySet()) {
             final var fits = switch (parameter) {
                 case FUNCTION -> accepts(station.operation(), station.function().orElseThrow(), input);
-                case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> station.mapper(parameter).orElseThrow().accepts(input);
+                case VALUE_FUNCTION -> station.valueFunction().orElseThrow().accepts(input);
+                case DOWNSTREAM_FUNCTION -> station.downstreamFunction().orElseThrow().accepts(input);
+                case DESCENDING -> !input.equals(ValueType.INT) || !station.isDescending();
                 case DOWNSTREAM, SECOND_DOWNSTREAM -> station.downstream(parameter).orElseThrow()
                         .accepts(station.downstreamInput(input));
                 default -> true;
@@ -192,7 +218,8 @@ public record Analysis(List<Finding> stations) {
             case ARGUMENT -> station.function().map(block -> block.argument().isValid(value)).orElse(true);
             // the gatherers allocate a window at once
             case SIZE -> Numbers.parse(value).stream().anyMatch(size -> size > 0 && size <= Values.MAX_COUNT);
-            case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> station.mapper(parameter).isPresent();
+            case VALUE_FUNCTION -> station.valueFunction().isPresent();
+            case DOWNSTREAM_FUNCTION -> station.downstreamFunction().isPresent();
             case DOWNSTREAM, SECOND_DOWNSTREAM -> station.downstream(parameter).isPresent();
             case PATH -> isPath(value);
             case DESCENDING, SEPARATOR -> true;
@@ -214,13 +241,17 @@ public record Analysis(List<Finding> stations) {
             case WORDS, CONCAT_WORDS, TEXT_FILE -> Optional.of(ValueType.STRING);
             case PERSONS -> Optional.of(ValueType.PERSON);
             case WINDOW_FIXED, WINDOW_SLIDING -> input.map(ValueType::listOf);
-            case MAP, FLAT_MAP, MAP_MULTI, MAP_CONCURRENT -> input
-                    .map(type -> station.function().orElseThrow().outputType(type));
+            case MAP_TO_INT -> Optional.of(ValueType.INT);
+            case BOXED -> Optional.of(ValueType.INTEGER);
+            case MAP, FLAT_MAP, MAP_MULTI, MAP_TO_OBJ, MAP_CONCURRENT -> input
+                    .map(type -> type.equals(ValueType.INT) && station.operation() != Operation.MAP_TO_OBJ ? type
+                            : station.function().orElseThrow().outputType(type));
             default -> station.operation().isTerminal() ? Optional.empty() : input;
         };
     }
 
-    private static Set<Characteristic> characteristicsAfter(final Station station, final Set<Characteristic> before) {
+    private static Set<Characteristic> characteristicsAfter(final Station station, final Optional<ValueType> input,
+            final Set<Characteristic> before) {
         final var after = EnumSet.noneOf(Characteristic.class);
         after.addAll(before);
         switch (station.operation()) {
@@ -231,7 +262,7 @@ public record Analysis(List<Finding> stations) {
             case RANGE -> after.addAll(EnumSet.allOf(Characteristic.class));
             case ITERATE, TEXT_FILE -> after.add(Characteristic.ORDERED);
             case FILTER, TAKE_WHILE, DROP_WHILE -> after.remove(Characteristic.SIZED);
-            case MAP -> {
+            case MAP, MAP_TO_INT, MAP_TO_OBJ -> {
                 after.remove(Characteristic.SORTED);
                 after.remove(Characteristic.DISTINCT);
             }
@@ -239,7 +270,13 @@ public record Analysis(List<Finding> stations) {
                 after.retainAll(EnumSet.of(Characteristic.ORDERED));
             case DISTINCT -> {
                 after.remove(Characteristic.SIZED);
-                after.add(Characteristic.DISTINCT);
+                if (input.equals(Optional.of(ValueType.INT))) {
+                    // an IntStream makes a detour over objects and forgets what it knows about them
+                    after.remove(Characteristic.SORTED);
+                    after.remove(Characteristic.DISTINCT);
+                } else {
+                    after.add(Characteristic.DISTINCT);
+                }
             }
             case SORTED -> {
                 after.add(Characteristic.ORDERED);
@@ -251,7 +288,7 @@ public record Analysis(List<Finding> stations) {
                 }
             }
             default -> {
-                // peek, limit and skip change nothing
+                // peek, boxed, limit and skip change nothing
             }
         }
         return after;

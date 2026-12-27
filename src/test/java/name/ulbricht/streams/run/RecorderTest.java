@@ -3,6 +3,8 @@ package name.ulbricht.streams.run;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,31 @@ class RecorderTest {
 
     private static final Station NUMBERS = new Station(Operation.NUMBERS);
     private static final Station TO_LIST = new Station(Operation.TO_LIST);
+
+    @Test
+    void anIntStreamHasResultsOfItsOwn() {
+        final var numbers = new Station(Operation.NUMBERS).with(Parameter.VALUES, "4, 1, 4");
+        final var none = numbers.with(Parameter.VALUES, "");
+        final var toInt = new Station(Operation.MAP_TO_INT);
+        assertEquals(Optional.of(9),
+                Recorder.record(new Pipeline(numbers, toInt, new Station(Operation.SUM))).result());
+        assertEquals(Optional.of(OptionalDouble.of(3)),
+                Recorder.record(new Pipeline(numbers, toInt, new Station(Operation.AVERAGE))).result());
+        assertEquals(Optional.of(OptionalInt.of(1)),
+                Recorder.record(new Pipeline(numbers, toInt, new Station(Operation.MIN))).result());
+        assertEquals(Optional.of(OptionalInt.empty()),
+                Recorder.record(new Pipeline(none, toInt, new Station(Operation.FIND_FIRST))).result());
+    }
+
+    @Test
+    void aFilterInsideAGroupKeepsTheGroup() {
+        final var numbers = new Station(Operation.NUMBERS).with(Parameter.VALUES, "3, 4");
+        final var grouping = new Station(Operation.GROUPING_BY).with(Parameter.DOWNSTREAM_FUNCTION, "even");
+        assertEquals(Optional.of(Map.of(0, List.of(), 1, List.of(4))),
+                Recorder.record(new Pipeline(numbers, grouping)).result());
+        assertEquals(Optional.of(Map.of(0, List.of(1, 2, 3), 1, List.of(1, 2, 3, 4))), Recorder.record(new Pipeline(
+                numbers, grouping.with(Parameter.DOWNSTREAM_FUNCTION, "upTo"))).result());
+    }
 
     @Test
     void elementsRunThroughOneByOneAndWaitInSorted() {

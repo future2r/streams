@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.diagram.StationTexts;
@@ -128,18 +129,25 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
                     .filter(block -> input.isEmpty() || block.id().equals(station.get(parameter))
                             || Analysis.accepts(station.operation(), block, input.get()))
                     .map(block -> option(block, station.operation().isComparing())).toList();
-            case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> Blocks.all().stream()
+            case VALUE_FUNCTION -> Blocks.all().stream()
                     .filter(block -> block.kind() == Block.Kind.MAPPER && block.argument() == Argument.NONE)
                     .filter(block -> input.isEmpty() || block.id().equals(station.get(parameter))
                             || block.accepts(input.get()))
                     .map(block -> option(block, false)).toList();
+            case DOWNSTREAM_FUNCTION -> Blocks.all().stream().filter(Block::isDownstreamFunction)
+                    .filter(block -> input.isEmpty() || block.id().equals(station.get(parameter))
+                            || block.accepts(input.get()))
+                    .map(StationDetails::downstreamOption).toList();
             case DOWNSTREAM, SECOND_DOWNSTREAM -> Arrays.stream(Downstream.values())
                     .filter(downstream -> input.isEmpty() || downstream.id().equals(station.get(parameter))
                             || downstream.accepts(station.downstreamInput(input.get())))
                     .map(downstream -> new Option(downstream.id(), Messages.format("downstream." + downstream.id())))
                     .toList();
-            case DESCENDING -> List.of(new Option("false", Messages.format("order.ascending")),
-                    new Option("true", Messages.format("order.descending")));
+            case DESCENDING -> Stream.of(new Option("false", Messages.format("order.ascending")),
+                    new Option("true", Messages.format("order.descending")))
+                    // an IntStream sorts only in one direction
+                    .filter(option -> !input.equals(Optional.of(ValueType.INT)) || station.isDescending()
+                            || option.value().equals("false")).toList();
             case ARGUMENT -> station.function().orElseThrow().argument() != Argument.SPECIES ? List.of()
                     : Arrays.stream(Species.values())
                             .map(species -> new Option(species.name(), StationTexts.species(species))).toList();
@@ -150,6 +158,13 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
     private static Option option(final Block block, final boolean comparing) {
         return new Option(block.id(), comparing && block.id().equals(Blocks.IDENTITY)
                 ? Messages.format("station.natural") : StationTexts.block(block, "…"));
+    }
+
+    /// Several kinds of blocks can be chosen here, and each belongs to a collector of its own.
+    private static Option downstreamOption(final Block block) {
+        final var option = option(block, false);
+        return block.id().equals(Blocks.IDENTITY) ? option
+                : new Option(option.value(), Downstream.methodOf(block) + ": " + option.label());
     }
 
     private static String lost(final Pipeline pipeline, final Analysis analysis, final int index) {
@@ -176,9 +191,9 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
         final var finding = analysis.stations().get(index);
         final var operation = pipeline.stations().get(index).operation();
         final var before = operation.isSource() ? ""
-                : finding.input().map(type -> "Stream<" + type.javaName() + ">").orElse("?") + " ";
+                : finding.input().map(ValueType::streamName).orElse("?") + " ";
         final var after = operation.isTerminal() ? analysis.resultType(pipeline)
-                : finding.output().map(type -> "Stream<" + type.javaName() + ">");
+                : finding.output().map(ValueType::streamName);
         return before + "→ " + after.orElse("?");
     }
 }

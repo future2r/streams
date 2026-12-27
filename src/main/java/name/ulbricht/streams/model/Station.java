@@ -53,11 +53,16 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
                     .map(block -> with(Parameter.FUNCTION, block.id())
                             .with(Parameter.ARGUMENT, block.defaultArgument())).orElse(this);
         }
-        for (final var parameter : List.of(Parameter.VALUE_FUNCTION, Parameter.DOWNSTREAM_FUNCTION)) {
-            if (this.parameters.containsKey(parameter)
-                    && mapper(parameter).filter(block -> !block.accepts(input)).isPresent()) {
-                station = station.with(parameter, Blocks.IDENTITY);
-            }
+        if (this.parameters.containsKey(Parameter.VALUE_FUNCTION)
+                && valueFunction().filter(block -> !block.accepts(input)).isPresent()) {
+            station = station.with(Parameter.VALUE_FUNCTION, Blocks.IDENTITY);
+        }
+        if (this.parameters.containsKey(Parameter.DOWNSTREAM_FUNCTION)
+                && downstreamFunction().filter(block -> !block.accepts(input)).isPresent()) {
+            station = station.with(Parameter.DOWNSTREAM_FUNCTION, Blocks.IDENTITY);
+        }
+        if (input.equals(ValueType.INT) && isDescending()) {
+            station = station.with(Parameter.DESCENDING, "false");
         }
         for (final var parameter : List.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)) {
             final var elements = station.downstreamInput(input);
@@ -75,7 +80,7 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
     /// @return the type after the function that is applied before, if there is a valid one
     public ValueType downstreamInput(final ValueType input) {
         return this.parameters.containsKey(Parameter.DOWNSTREAM_FUNCTION)
-                ? mapper(Parameter.DOWNSTREAM_FUNCTION).filter(block -> block.accepts(input))
+                ? downstreamFunction().filter(block -> block.accepts(input))
                         .map(block -> block.outputType(input)).orElse(input) : input;
     }
 
@@ -116,12 +121,19 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
         return this.parameters.getOrDefault(Parameter.ARGUMENT, "");
     }
 
-    /// Returns the block of a parameter that names a mapper without an argument.
+    /// Returns the block that makes the values of a map.
     ///
-    /// @param parameter [Parameter#VALUE_FUNCTION] or [Parameter#DOWNSTREAM_FUNCTION]
-    /// @return the block, or empty if the parameter names none
-    public Optional<Block> mapper(final Parameter parameter) {
-        return Blocks.find(Block.Kind.MAPPER, get(parameter)).filter(block -> block.argument() == Argument.NONE);
+    /// @return the block, or empty if [Parameter#VALUE_FUNCTION] names no mapper without an argument
+    public Optional<Block> valueFunction() {
+        return Blocks.find(Block.Kind.MAPPER, get(Parameter.VALUE_FUNCTION))
+                .filter(block -> block.argument() == Argument.NONE);
+    }
+
+    /// Returns the block that is applied to the elements of a group.
+    ///
+    /// @return the block, or empty if [Parameter#DOWNSTREAM_FUNCTION] names none
+    public Optional<Block> downstreamFunction() {
+        return Blocks.findDownstreamFunction(get(Parameter.DOWNSTREAM_FUNCTION));
     }
 
     /// Returns the collector of a parameter.

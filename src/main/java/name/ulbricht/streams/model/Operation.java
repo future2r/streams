@@ -48,6 +48,17 @@ public enum Operation {
     MAP("map", "map", Group.STATELESS, Block.Kind.MAPPER, entry(Parameter.FUNCTION, "square"),
             entry(Parameter.ARGUMENT, "")),
 
+    /// Turns every element into a number, for an `IntStream`.
+    MAP_TO_INT("mapToInt", "mapToInt", Group.STATELESS, Block.Kind.MAPPER,
+            entry(Parameter.FUNCTION, Blocks.IDENTITY), entry(Parameter.ARGUMENT, "")),
+
+    /// Turns every number of an `IntStream` into an object.
+    MAP_TO_OBJ("mapToObj", "mapToObj", Group.STATELESS, Block.Kind.MAPPER, entry(Parameter.FUNCTION, "toText"),
+            entry(Parameter.ARGUMENT, "")),
+
+    /// Turns an `IntStream` into a stream of objects.
+    BOXED("boxed", "boxed", Group.STATELESS, null),
+
     /// Turns every element into the elements of a stream.
     FLAT_MAP("flatMap", "flatMap", Group.STATELESS, Block.Kind.FLATTENER, entry(Parameter.FUNCTION, "upTo")),
 
@@ -105,6 +116,12 @@ public enum Operation {
 
     /// Combines all elements into one value.
     REDUCE("reduce", "reduce", Group.TERMINAL, Block.Kind.OPERATOR, entry(Parameter.FUNCTION, "sum")),
+
+    /// Adds up the numbers of an `IntStream`.
+    SUM("sum", "sum", Group.TERMINAL, null),
+
+    /// Calculates the mean of the numbers of an `IntStream`.
+    AVERAGE("average", "average", Group.TERMINAL, null),
 
     /// Finds the element with the smallest key.
     MIN("min", "min", Group.TERMINAL, Block.Kind.MAPPER, entry(Parameter.FUNCTION, Blocks.IDENTITY),
@@ -272,7 +289,24 @@ public enum Operation {
     ///
     /// @return `true` if it does
     public boolean isTransforming() {
-        return this == MAP || this == FLAT_MAP || this == MAP_MULTI || this.group == Group.GATHERER;
+        return switch (this) {
+            case MAP, MAP_TO_INT, MAP_TO_OBJ, FLAT_MAP, MAP_MULTI -> true;
+            default -> this.group == Group.GATHERER;
+        };
+    }
+
+    /// Tells whether a stream of objects has the operation.
+    ///
+    /// @return `false` if only an `IntStream` has it
+    public boolean isForObjects() {
+        return this != MAP_TO_OBJ && this != BOXED && this != SUM && this != AVERAGE;
+    }
+
+    /// Tells whether an `IntStream` has the operation.
+    ///
+    /// @return `false` if only a stream of objects has it, such as everything made with `gather` and `collect`
+    public boolean isForInts() {
+        return this.group != Group.GATHERER && this.group != Group.COLLECTOR && this != TO_LIST && this != MAP_TO_INT;
     }
 
     /// Tells whether the parameter [Parameter#FUNCTION] is a key, by which the elements are compared.

@@ -1,5 +1,6 @@
 package name.ulbricht.streams.model;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -86,6 +87,48 @@ class AnalysisTest {
     }
 
     @Test
+    void anIntStreamIsAnotherKindOfStream() {
+        final var toInt = new Station(Operation.MAP_TO_INT);
+        final var pipeline = new Pipeline(NUMBERS, toInt, new Station(Operation.MAP),
+                function(Operation.MAP_TO_OBJ, "toHex"), new Station(Operation.TO_LIST));
+        assertEquals(List.of("Stream<Integer>", "IntStream", "IntStream", "Stream<String>"), Analysis.of(pipeline)
+                .stations().stream().flatMap(finding -> finding.output().stream()).map(ValueType::streamName).toList());
+
+        assertEquals(Problem.Kind.NOT_FOR_INT_STREAM, problemOf(toInt, new Station(Operation.TO_LIST)).kind());
+        assertEquals(Problem.Kind.NOT_FOR_INT_STREAM, problemOf(toInt, new Station(Operation.SCAN)).kind());
+        assertEquals(Problem.Kind.NOT_FOR_INT_STREAM, problemOf(toInt, new Station(Operation.TEEING)).kind());
+        assertEquals(Problem.Kind.ONLY_FOR_INT_STREAM, problemOf(new Station(Operation.SUM)).kind());
+        assertEquals(Optional.of(Parameter.DESCENDING), problemOf(toInt,
+                new Station(Operation.SORTED).with(Parameter.DESCENDING, "true")).parameter());
+        assertEquals(Optional.of(Parameter.FUNCTION), problemOf(toInt, function(Operation.MAP, "toHex"))
+                .parameter());
+        assertTrue(Analysis.of(new Pipeline(NUMBERS, toInt, new Station(Operation.BOXED), new Station(Operation.SCAN),
+                new Station(Operation.TO_LIST))).isRunnable());
+    }
+
+    @Test
+    void resultsOfAnIntStreamAreNoObjects() {
+        final var types = Map.of(Operation.SUM, "int", Operation.REDUCE, "int", Operation.AVERAGE, "OptionalDouble",
+                Operation.MAX, "OptionalInt", Operation.FIND_ANY, "OptionalInt", Operation.COUNT, "long");
+        types.forEach((operation, type) -> {
+            final var pipeline = new Pipeline(NUMBERS, new Station(Operation.MAP_TO_INT), new Station(operation));
+            assertEquals(Optional.of(type), Analysis.of(pipeline).resultType(pipeline));
+        });
+    }
+
+    @Test
+    void aGroupCanFilterAndFlatten() {
+        final var pets = new Pipeline(new Station(Operation.PERSONS), function(Operation.GROUPING_BY, "city")
+                .with(Parameter.DOWNSTREAM_FUNCTION, "pets"));
+        assertEquals(Optional.of("Map<String, List<Pet>>"), Analysis.of(pets).resultType(pets));
+        final var persons = new Pipeline(new Station(Operation.PERSONS), function(Operation.GROUPING_BY, "city")
+                .with(Parameter.DOWNSTREAM_FUNCTION, "hasPets"));
+        assertEquals(Optional.of("Map<String, List<Person>>"), Analysis.of(persons).resultType(persons));
+        assertEquals(Parameter.DOWNSTREAM_FUNCTION, invalid(NUMBERS, new Station(Operation.GROUPING_BY)
+                .with(Parameter.DOWNSTREAM_FUNCTION, "greaterThan")));
+    }
+
+    @Test
     void aPipelineNeedsASourceButNoTerminalOperation() {
         assertTrue(Analysis.of(new Pipeline(NUMBERS)).isRunnable());
         assertFalse(Analysis.of(new Pipeline()).isRunnable());
@@ -128,6 +171,36 @@ class AnalysisTest {
                 stations.toString()));
     }
 
+    @Test
+    void characteristicsAreThoseOfTheRealIntStream() {
+        final var toInt = new Station(Operation.MAP_TO_INT);
+        final var sorted = new Station(Operation.SORTED);
+        final var streams = Map.<List<Station>, IntStream>of(
+                List.of(toInt), ints(),
+                List.of(toInt, sorted), ints().sorted(),
+                List.of(toInt, sorted, new Station(Operation.DISTINCT)), ints().sorted().distinct(),
+                List.of(toInt, sorted, new Station(Operation.MAP)), ints().sorted().map(x -> x * x),
+                List.of(toInt, sorted, new Station(Operation.LIMIT)), ints().sorted().limit(3),
+                List.of(toInt, sorted, new Station(Operation.FLAT_MAP)), ints().sorted().flatMap(IntStream::of),
+                List.of(toInt, sorted, new Station(Operation.TAKE_WHILE)), ints().sorted().takeWhile(x -> x < 5));
+        streams.forEach((stations, stream) -> assertEquals(characteristicsOf(stream.spliterator()),
+                characteristicsAfterRange(stations), stations.toString()));
+        assertEquals(characteristicsOf(ints().sorted().boxed().spliterator()),
+                characteristicsAfterRange(List.of(toInt, sorted, new Station(Operation.BOXED))));
+        assertEquals(characteristicsOf(ints().sorted().mapToObj(String::valueOf).spliterator()),
+                characteristicsAfterRange(List.of(toInt, sorted, new Station(Operation.MAP_TO_OBJ))));
+    }
+
+    private static IntStream ints() {
+        return IntStream.range(1, 11).boxed().mapToInt(x -> x);
+    }
+
+    private static Set<Characteristic> characteristicsAfterRange(final List<Station> stations) {
+        final var all = new ArrayList<>(List.of(RANGE));
+        all.addAll(stations);
+        return Analysis.of(new Pipeline(all, false)).stations().getLast().characteristics();
+    }
+
     private static Set<Characteristic> characteristicsOf(final Spliterator<?> spliterator) {
         final var characteristics = EnumSet.noneOf(Characteristic.class);
         Map.of(Characteristic.ORDERED, Spliterator.ORDERED, Characteristic.SIZED, Spliterator.SIZED,
@@ -138,6 +211,12 @@ class AnalysisTest {
                     }
                 });
         return characteristics;
+    }
+
+    private static Problem problemOf(final Station... stations) {
+        final var all = new ArrayList<>(List.of(NUMBERS));
+        all.addAll(List.of(stations));
+        return Analysis.of(new Pipeline(all, false)).stations().getLast().problem().orElseThrow();
     }
 
     private static Station function(final Operation operation, final String id) {

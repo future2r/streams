@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import name.ulbricht.streams.model.Operation;
-import name.ulbricht.streams.model.Station;
 
 /// The state of a pipeline after some steps of a recording.
 ///
@@ -161,17 +160,17 @@ public record Snapshot(List<StationState> stations, List<Token> collected, Optio
             final var terminal = this.recording.pipeline().terminal();
             final var results = new LinkedHashMap<Integer, PartialResult>();
             this.partialResults.forEach((id, tokens) -> results.put(id, new PartialResult(this.lanes.get(id), tokens,
-                    terminal.flatMap(station -> evaluate(station, tokens)))));
+                    terminal.flatMap(_ -> evaluate(tokens)))));
             return new Snapshot(this.stations.stream().map(counters -> new StationState(counters.received,
                     counters.passed, counters.leaving, counters.held, counters.dropped)).toList(),
                     this.collected, finished ? this.recording.result()
-                            : terminal.flatMap(station -> evaluate(station, this.collected)),
+                            : terminal.flatMap(_ -> evaluate(this.collected)),
                     results, this.splitParts);
         }
 
-        private static Optional<Object> evaluate(final Station terminal, final List<Token> tokens) {
+        private Optional<Object> evaluate(final List<Token> tokens) {
             try {
-                return Terminals.evaluate(terminal, tokens.stream().map(Token::value).toList());
+                return Terminals.evaluate(this.recording.pipeline(), tokens.stream().map(Token::value).toList());
             } catch (IllegalStateException _) {
                 // the element that ends a failed run, such as a duplicate key
                 return Optional.empty();

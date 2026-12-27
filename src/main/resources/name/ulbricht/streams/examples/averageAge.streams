@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="persons">
+    </station>
+    <station operation="filter">
+        <parameter name="function">ageAtLeast</parameter>
+        <parameter name="argument">18</parameter>
+    </station>
+    <station operation="mapToInt">
+        <parameter name="function">personAge</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="average">
+    </station>
+</streams>

@@ -11,6 +11,9 @@ public record ValueType(Kind kind, Optional<ValueType> element) {
     /// The kinds of values.
     public enum Kind {
 
+        /// An `int`, the element of an `IntStream`.
+        INT("int"),
+
         /// An `Integer`.
         INTEGER("Integer"),
 
@@ -33,6 +36,9 @@ public record ValueType(Kind kind, Optional<ValueType> element) {
         }
     }
 
+    /// The type `int`.
+    public static final ValueType INT = new ValueType(Kind.INT, Optional.empty());
+
     /// The type `Integer`.
     public static final ValueType INTEGER = new ValueType(Kind.INTEGER, Optional.empty());
 
@@ -53,11 +59,25 @@ public record ValueType(Kind kind, Optional<ValueType> element) {
         return new ValueType(Kind.LIST, Optional.of(element));
     }
 
+    /// Returns the type of the objects that hold such values.
+    ///
+    /// @return `Integer` for `int`, otherwise the type itself
+    public ValueType boxed() {
+        return this.kind == Kind.INT ? INTEGER : this;
+    }
+
     /// Tells whether the values have a natural order.
     ///
     /// @return `true` for numbers and strings
     public boolean isComparable() {
         return this.kind == Kind.INTEGER || this.kind == Kind.STRING;
+    }
+
+    /// Returns the type of a stream of such elements as it is written in Java.
+    ///
+    /// @return the name, such as `Stream<Integer>` or `IntStream`
+    public String streamName() {
+        return this.kind == Kind.INT ? "IntStream" : "Stream<" + javaName() + ">";
     }
 
     /// Returns the type as it is written in Java.

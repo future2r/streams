@@ -18,6 +18,12 @@ public record Problem(Kind kind, Optional<Parameter> parameter) {
         INVALID_VALUE,
 
         /// The function or the operation does not fit the type of the elements.
-        WRONG_TYPE
+        WRONG_TYPE,
+
+        /// The operation does not exist for an `IntStream`.
+        NOT_FOR_INT_STREAM,
+
+        /// The operation exists only for an `IntStream`.
+        ONLY_FOR_INT_STREAM
     }
 }
