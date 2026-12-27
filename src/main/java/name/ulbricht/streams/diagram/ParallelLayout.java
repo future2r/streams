@@ -132,7 +132,7 @@ final class ParallelLayout {
 
     private Object resultOf(final List<Token> elements) {
         try {
-            return Terminals.evaluate(this.recording.pipeline(),
+            return Terminals.evaluatePart(this.recording.pipeline(),
                     elements.stream().map(Token::value).toList()).orElse("");
         } catch (final IllegalStateException e) {
             // such as a duplicate key, which ends the run

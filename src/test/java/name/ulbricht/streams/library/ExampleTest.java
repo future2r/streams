@@ -4,16 +4,20 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.ResourceBundle;
+import java.util.Set;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import name.ulbricht.streams.diagram.DiagramLayout;
 import name.ulbricht.streams.io.PipelineWriter;
 import name.ulbricht.streams.model.Analysis;
+import name.ulbricht.streams.model.Person;
 import name.ulbricht.streams.run.Recorder;
 import name.ulbricht.streams.run.Recording;
 
@@ -44,6 +48,25 @@ class ExampleTest {
                 (text, _) -> text.length() * CHARACTER_WIDTH).at(0, OptionalInt.empty());
         assertTrue(diagram.width() <= MAX_WIDTH, () -> "width " + diagram.width());
         assertTrue(diagram.height() <= MAX_HEIGHT, () -> "height " + diagram.height());
+    }
+
+    /// The explanations tell these results.
+    @Test
+    void theResultsAreAsExplained() {
+        final var results = Map.of(
+                Example.SECOND_PAGE, "Banana, Lime, Cherry",
+                Example.INT_STREAM_AND_BACK, "4 + 5 + 6 + 3",
+                Example.WATCHING, true,
+                Example.NO_ELEMENTS, true,
+                Example.SKIP_START, 4L,
+                Example.YOUNGEST, Optional.of(Person.SAMPLES.get(5)),
+                Example.UNIQUE_NUMBERS, Set.of(1, 2, 3, 4, 5, 6),
+                Example.FACTORIAL, List.of(120));
+        results.forEach((example, result) ->
+                assertEquals(Optional.of(result), Recorder.record(example.load()).result(), example::id));
+        // the first thread to find a match wins
+        assertTrue(Set.of(Optional.of(4), Optional.of(8)).contains(
+                Recorder.record(Example.PARALLEL_MATCH.load()).result().orElseThrow()));
     }
 
     @ParameterizedTest

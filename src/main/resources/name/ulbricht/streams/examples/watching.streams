@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="numbers">
+        <parameter name="values">3, 5, 8, 1, 4</parameter>
+    </station>
+    <station operation="peek">
+    </station>
+    <station operation="anyMatch">
+        <parameter name="function">even</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+</streams>

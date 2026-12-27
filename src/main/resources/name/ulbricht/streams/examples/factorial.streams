@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="range">
+        <parameter name="from">1</parameter>
+        <parameter name="to">6</parameter>
+    </station>
+    <station operation="fold">
+        <parameter name="function">product</parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

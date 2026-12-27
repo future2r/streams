@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="concatNumbers">
+        <parameter name="values">1, 2, 3, 4</parameter>
+        <parameter name="moreValues">3, 4, 5, 6</parameter>
+    </station>
+    <station operation="toSet">
+    </station>
+</streams>

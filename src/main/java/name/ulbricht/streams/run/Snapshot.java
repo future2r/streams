@@ -5,8 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 
 import name.ulbricht.streams.model.Operation;
+import name.ulbricht.streams.model.Pipeline;
 
 /// The state of a pipeline after some steps of a recording.
 ///
@@ -160,17 +162,18 @@ public record Snapshot(List<StationState> stations, List<Token> collected, Optio
             final var terminal = this.recording.pipeline().terminal();
             final var results = new LinkedHashMap<Integer, PartialResult>();
             this.partialResults.forEach((id, tokens) -> results.put(id, new PartialResult(this.lanes.get(id), tokens,
-                    terminal.flatMap(_ -> evaluate(tokens)))));
+                    terminal.flatMap(_ -> evaluate(tokens, Terminals::evaluatePart)))));
             return new Snapshot(this.stations.stream().map(counters -> new StationState(counters.received,
                     counters.passed, counters.leaving, counters.held, counters.dropped)).toList(),
                     this.collected, finished ? this.recording.result()
-                            : terminal.flatMap(_ -> evaluate(this.collected)),
+                            : terminal.flatMap(_ -> evaluate(this.collected, Terminals::evaluate)),
                     results, this.splitParts);
         }
 
-        private Optional<Object> evaluate(final List<Token> tokens) {
+        private Optional<Object> evaluate(final List<Token> tokens,
+                final BiFunction<Pipeline, List<?>, Optional<Object>> evaluation) {
             try {
-                return Terminals.evaluate(this.recording.pipeline(), tokens.stream().map(Token::value).toList());
+                return evaluation.apply(this.recording.pipeline(), tokens.stream().map(Token::value).toList());
             } catch (IllegalStateException _) {
                 // the element that ends a failed run, such as a duplicate key
                 return Optional.empty();

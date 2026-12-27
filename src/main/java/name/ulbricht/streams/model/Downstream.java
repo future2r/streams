@@ -93,15 +93,17 @@ public enum Downstream {
     /// @param function the mapper, predicate or flattener to apply to every element first
     /// @return an expression
     public String code(final Block function) {
-        if (function.kind() != Block.Kind.MAPPER) {
-            return "Collectors." + methodOf(function) + "(" + function.code("") + ", "
-                    + this.code.replace("$", "x -> x") + ")";
-        }
-        if (this == SUMMING || this == AVERAGING) {
-            return this.code.replace("$", function.code(""));
-        }
-        return function.id().equals(Blocks.IDENTITY) || this == COUNTING ? this.code
-                : "Collectors." + methodOf(function) + "(" + function.code("") + ", " + this.code + ")";
+        return isWrapped(function) ? "Collectors." + methodOf(function) + "(" + function.code("") + ", "
+                + this.code.replace("$", "x -> x") + ")" : this.code.replace("$", function.code(""));
+    }
+
+    /// Tells whether it takes a collector of its own to apply a block to the elements.
+    ///
+    /// @param function the mapper, predicate or flattener to apply to every element first
+    /// @return `false` if this collector does it itself, or if the block makes no difference
+    public boolean isWrapped(final Block function) {
+        return function.kind() != Block.Kind.MAPPER || !function.id().equals(Blocks.IDENTITY)
+                && this != COUNTING && this != SUMMING && this != AVERAGING;
     }
 
     /// Returns the method that applies a block to the elements before they are collected.

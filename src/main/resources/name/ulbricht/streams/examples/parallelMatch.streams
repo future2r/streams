@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="true">
+    <station operation="range">
+        <parameter name="from">1</parameter>
+        <parameter name="to">11</parameter>
+    </station>
+    <station operation="filter">
+        <parameter name="function">divisibleBy</parameter>
+        <parameter name="argument">4</parameter>
+    </station>
+    <station operation="findAny">
+    </station>
+</streams>

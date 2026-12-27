@@ -24,7 +24,7 @@ import name.ulbricht.streams.model.Values;
 /// A pipeline as Java code.
 ///
 /// @param before the lines before the stream, which open a file
-/// @param lines  one line per station
+/// @param lines  the call of each station, which can contain a line break
 /// @param after  the lines after the stream, which close the file
 public record JavaCode(List<String> before, List<String> lines, List<String> after) {
 
@@ -62,7 +62,7 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
         lines.addLast(lines.removeLast() + ";");
         return switch (pipeline.source().orElseThrow().operation()) {
             case TEXT_FILE -> new JavaCode(List.of("try (var lines = Files.lines(" + path + ")) {"),
-                    lines.stream().map(line -> INDENT + line).toList(), List.of("}"));
+                    lines.stream().map(JavaCode::indent).toList(), List.of("}"));
             case BINARY_FILE -> new JavaCode(List.of("var bytes = Files.readAllBytes(" + path + ");"), lines,
                     List.of());
             default -> new JavaCode(List.of(), lines, List.of());
@@ -86,7 +86,7 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
         }
         final var code = isFile(source) && isSampleFile(source) ? of(pipeline, "file") : of(pipeline);
         code.before().forEach(line -> text.append(INDENT).append(line).append('\n'));
-        code.lines().forEach(line -> text.append(INDENT).append(line).append('\n'));
+        code.lines().forEach(line -> text.append(indent(line)).append('\n'));
         if (hasResult(pipeline)) {
             // where the variable is visible
             text.append(INDENT.repeat(code.after().isEmpty() ? 1 : 2)).append("IO.println(result);\n");
@@ -119,6 +119,10 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     @Override
     public String toString() {
         return String.join("\n", allLines());
+    }
+
+    private static String indent(final String line) {
+        return INDENT + line.replace("\n", "\n" + INDENT);
     }
 
     private static boolean isFile(final Station source) {
@@ -215,7 +219,8 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
             case SCAN, FOLD -> "() -> " + station.function().orElseThrow().secondCode() + ", " + function(station);
             case MAP_CONCURRENT -> station.number(Parameter.SIZE) + ", " + function(station);
             case GROUPING_BY, PARTITIONING_BY -> function(station) + (isPlainList(station) ? ""
-                    : ", " + downstream(station, Parameter.DOWNSTREAM));
+                    : (isWrapped(station) ? ",\n                " : ", ")
+                            + downstream(station, Parameter.DOWNSTREAM));
             case TO_MAP -> function(station) + ", " + station.valueFunction().orElseThrow().code("");
             case JOINING -> Literals.quote(station.get(Parameter.SEPARATOR));
             case TEEING -> downstream(station, Parameter.DOWNSTREAM) + ", "
@@ -237,6 +242,11 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     private static boolean isPlainList(final Station station) {
         return station.get(Parameter.DOWNSTREAM).equals(Downstream.TO_LIST.id())
                 && station.get(Parameter.DOWNSTREAM_FUNCTION).equals(Blocks.IDENTITY);
+    }
+
+    private static boolean isWrapped(final Station station) {
+        return station.downstream(Parameter.DOWNSTREAM).orElseThrow()
+                .isWrapped(station.downstreamFunction().orElseThrow());
     }
 
     private static String downstream(final Station station, final Parameter parameter) {

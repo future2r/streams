@@ -96,6 +96,25 @@ public final class Terminals {
         return evaluate(pipeline, values.stream().map(value -> value));
     }
 
+    /// Returns what a thread of a parallel stream has made of its elements. This is the result for them, except for a
+    /// mean: means cannot be combined, so the stream keeps the sum and the number of the elements.
+    ///
+    /// @param pipeline a pipeline that can run, with a terminal operation
+    /// @param values   the elements the thread has processed
+    /// @return the partial result, or empty if the operation returns nothing
+    public static Optional<Object> evaluatePart(final Pipeline pipeline, final List<?> values) {
+        final var terminal = pipeline.terminal().orElseThrow();
+        return switch (terminal.operation()) {
+            case AVERAGE -> Optional.of(sumAndCount(values, Integer.class::cast));
+            case AVERAGING -> Optional.of(sumAndCount(values, number(terminal)));
+            default -> evaluate(pipeline, values);
+        };
+    }
+
+    private static String sumAndCount(final List<?> values, final ToIntFunction<Object> number) {
+        return values.stream().mapToLong(number::applyAsInt).sum() + " / " + values.size();
+    }
+
     static Optional<Object> evaluate(final Pipeline pipeline, final Stream<Object> values) {
         final var terminal = pipeline.terminal().orElseThrow();
         return Optional.ofNullable(switch (terminal.operation()) {

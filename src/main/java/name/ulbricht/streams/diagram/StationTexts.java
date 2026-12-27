@@ -1,10 +1,14 @@
 package name.ulbricht.streams.diagram;
 
+import java.util.Optional;
+
 import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.model.Argument;
 import name.ulbricht.streams.model.Block;
 import name.ulbricht.streams.model.Blocks;
+import name.ulbricht.streams.model.Downstream;
 import name.ulbricht.streams.model.Numbers;
+import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Species;
 import name.ulbricht.streams.model.Station;
@@ -89,6 +93,17 @@ public final class StationTexts {
     private static String downstream(final Station station, final Parameter parameter) {
         return station.downstream(parameter).map(downstream -> Messages.format("downstream." + downstream.id()))
                 .orElse("?");
+    }
+
+    /// Describes what happens to the elements inside a group.
+    ///
+    /// @param station the station
+    /// @return the collector and its function, empty if the elements are collected as they are
+    static Optional<String> insideGroup(final Station station) {
+        return station.operation() != Operation.GROUPING_BY && station.operation() != Operation.PARTITIONING_BY
+                ? Optional.empty()
+                : station.downstreamFunction().filter(station.downstream(Parameter.DOWNSTREAM).orElseThrow()::isWrapped)
+                        .map(function -> Downstream.methodOf(function) + ": " + block(function, ""));
     }
 
     private static String lastOfRange(final Station station) {

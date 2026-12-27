@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="numbers">
+        <parameter name="values">1, 3, 7, 2, 9, 4</parameter>
+    </station>
+    <station operation="dropWhile">
+        <parameter name="function">lessThan</parameter>
+        <parameter name="argument">5</parameter>
+    </station>
+    <station operation="count">
+    </station>
+</streams>

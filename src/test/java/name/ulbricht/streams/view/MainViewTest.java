@@ -27,7 +27,6 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.RadioMenuItem;
-import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
@@ -247,7 +246,7 @@ class MainViewTest {
         final var window = Window.open();
         final var view = window.<DiagramView>control("diagramView");
         final var items = window.<Menu>control("examplesMenu").getItems().stream()
-                .filter(item -> !(item instanceof SeparatorMenuItem)).toList();
+                .flatMap(topic -> ((Menu) topic).getItems().stream()).toList();
         assertEquals(Example.values().length, items.size());
         for (final var item : items) {
             Fx.run(() -> {

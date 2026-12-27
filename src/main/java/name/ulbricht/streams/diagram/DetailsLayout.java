@@ -104,7 +104,8 @@ final class DetailsLayout {
     }
 
     private String title() {
-        final var operation = this.recording.pipeline().stations().get(this.station).operation();
+        final var shown = this.recording.pipeline().stations().get(this.station);
+        final var operation = shown.operation();
         final var key = switch (operation) {
             case FLAT_MAP, MAP_MULTI -> "diagram.details.flat";
             case WINDOW_FIXED, WINDOW_SLIDING -> "diagram.details.window";
@@ -113,7 +114,9 @@ final class DetailsLayout {
             case TEEING -> "diagram.details.teeing";
             default -> "diagram.details.group";
         };
-        return operation.javaName() + ": " + Messages.format(key);
+        return operation.javaName() + ": " + StationTexts.insideGroup(shown)
+                .map(inside -> Messages.format("diagram.details.inside", inside))
+                .orElseGet(() -> Messages.format(key));
     }
 
     /// Adds the area for the details below the station; it does not start left of the picture.

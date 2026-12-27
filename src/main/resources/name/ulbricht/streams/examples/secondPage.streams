@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="words">
+        <parameter name="values">Kiwi, Mango, Papaya, Banana, Lime, Cherry, Plum</parameter>
+    </station>
+    <station operation="skip">
+        <parameter name="count">3</parameter>
+    </station>
+    <station operation="limit">
+        <parameter name="count">3</parameter>
+    </station>
+    <station operation="joining">
+        <parameter name="separator">, </parameter>
+    </station>
+</streams>

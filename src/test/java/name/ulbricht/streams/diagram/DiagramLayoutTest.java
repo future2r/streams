@@ -165,6 +165,35 @@ class DiagramLayoutTest {
     }
 
     @Test
+    void theDetailsTellWhatHappensInsideTheGroups() {
+        final var grouping = new Station(Operation.GROUPING_BY);
+
+        assertTrue(finalTexts(new Pipeline(new Station(Operation.NUMBERS),
+                grouping.with(Parameter.DOWNSTREAM_FUNCTION, "even"))).stream()
+                .anyMatch(text -> text.contains("filtering: ")));
+        // counting ignores what the elements are mapped to
+        assertTrue(finalTexts(new Pipeline(new Station(Operation.NUMBERS),
+                grouping.with(Parameter.DOWNSTREAM_FUNCTION, "square").with(Parameter.DOWNSTREAM, "counting")))
+                .stream().noneMatch(text -> text.contains("mapping: ")));
+    }
+
+    @Test
+    void thePartsOfAMeanShowSumAndCount() {
+        final var numbers = new Station(Operation.NUMBERS).with(Parameter.VALUES, "1, 2, 6");
+        for (final var pipeline : List.of(
+                new Pipeline(List.of(numbers, new Station(Operation.MAP_TO_INT), new Station(Operation.AVERAGE)), true),
+                new Pipeline(List.of(numbers, new Station(Operation.AVERAGING)), true))) {
+            final var texts = finalTexts(pipeline);
+            assertTrue(texts.contains("9 / 3"), texts::toString);
+        }
+    }
+
+    private static List<String> finalTexts(final Pipeline pipeline) {
+        final var recording = Recorder.record(pipeline);
+        return textsOf(layout(pipeline, Optional.of(recording)).at(recording.steps().size(), OptionalInt.empty()));
+    }
+
+    @Test
     void theDetailsTellHowManyRowsAreMissing() {
         final var pipeline = new Pipeline(new Station(Operation.PERSONS),
                 new Station(Operation.FLAT_MAP).with(Parameter.FUNCTION, "pets"), new Station(Operation.TO_LIST));

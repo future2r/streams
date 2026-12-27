@@ -17,17 +17,38 @@ public enum Example {
     /// Takes a few elements from a source that never ends.
     ENDLESS_SOURCE("endlessSource", Topic.BASICS),
 
-    /// Stops as soon as the result is known.
-    SHORT_CIRCUIT("shortCircuit", Topic.BASICS),
-
     /// Removes duplicates and sorts by a key.
     DISTINCT_AND_SORTED("distinctAndSorted", Topic.BASICS),
 
+    /// Leaves out the first elements and takes the next ones.
+    SECOND_PAGE("secondPage", Topic.BASICS),
+
+    /// Goes to an `IntStream` and back.
+    INT_STREAM_AND_BACK("intStreamAndBack", Topic.BASICS),
+
+    /// Stops as soon as the result is known.
+    SHORT_CIRCUIT("shortCircuit", Topic.RESULTS),
+
+    /// Looks at the elements until one of them matches.
+    WATCHING("watching", Topic.RESULTS),
+
+    /// Checks a condition for all elements although there are none.
+    NO_ELEMENTS("noElements", Topic.RESULTS),
+
+    /// Leaves out only the beginning and counts the rest.
+    SKIP_START("skipStart", Topic.RESULTS),
+
+    /// Finds the youngest person.
+    YOUNGEST("youngest", Topic.RESULTS),
+
     /// Calculates the mean age of the adults.
-    AVERAGE_AGE("averageAge", Topic.BASICS),
+    AVERAGE_AGE("averageAge", Topic.RESULTS),
 
     /// Appends a stream to another one.
     CONCAT("concat", Topic.JOINING_AND_SPLITTING),
+
+    /// Collects the numbers of two lists without duplicates.
+    UNIQUE_NUMBERS("uniqueNumbers", Topic.JOINING_AND_SPLITTING),
 
     /// Goes from persons to their pets.
     PETS("pets", Topic.JOINING_AND_SPLITTING),
@@ -62,6 +83,9 @@ public enum Example {
     /// Shows each subtotal up to a limit.
     RUNNING_TOTAL("runningTotal", Topic.GATHERERS),
 
+    /// Multiplies all numbers.
+    FACTORIAL("factorial", Topic.GATHERERS),
+
     /// Changes several elements at the same time.
     CONCURRENT("concurrent", Topic.GATHERERS),
 
@@ -75,13 +99,19 @@ public enum Example {
     PARALLEL_SUM("parallelSum", Topic.PARALLEL),
 
     /// Prints elements in the order in which the threads get to them.
-    PARALLEL_ORDER("parallelOrder", Topic.PARALLEL);
+    PARALLEL_ORDER("parallelOrder", Topic.PARALLEL),
+
+    /// Finds any match in several threads.
+    PARALLEL_MATCH("parallelMatch", Topic.PARALLEL);
 
     /// What an example is about.
     public enum Topic {
 
         /// The way elements take through a pipeline.
         BASICS,
+
+        /// The ways a stream ends with a single result.
+        RESULTS,
 
         /// Several streams that become one, and elements that become several.
         JOINING_AND_SPLITTING,

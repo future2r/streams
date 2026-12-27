@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="words">
+        <parameter name="values">Kiwi, Mango, Papaya, Fig</parameter>
+    </station>
+    <station operation="mapToInt">
+        <parameter name="function">length</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="mapToObj">
+        <parameter name="function">toText</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="joining">
+        <parameter name="separator"> + </parameter>
+    </station>
+</streams>

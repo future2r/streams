@@ -90,8 +90,9 @@ class JavaCodeTest {
                 .with(Parameter.DOWNSTREAM, "summing");
         assertEquals("""
                 var result = Stream.of(1, 2)
-                        .collect(Collectors.groupingBy(x -> x % 3, Collectors.filtering(x -> x % 2 == 0, \
-                Collectors.summingInt(x -> x))));""", JavaCode.of(new Pipeline(numbers, grouping)).toString());
+                        .collect(Collectors.groupingBy(x -> x % 3,
+                                Collectors.filtering(x -> x % 2 == 0, Collectors.summingInt(x -> x))));""",
+                JavaCode.of(new Pipeline(numbers, grouping)).toString());
     }
 
     @Test

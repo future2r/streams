@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="persons">
+    </station>
+    <station operation="min">
+        <parameter name="function">personAge</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+</streams>

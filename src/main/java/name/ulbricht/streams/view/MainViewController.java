@@ -1,7 +1,6 @@
 package name.ulbricht.streams.view;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Arrays;
 import java.util.Map;
 
 import javafx.animation.Animation;
@@ -18,7 +17,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
-import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
@@ -274,24 +272,21 @@ public final class MainViewController {
         this.moveForwardMenuItem.disableProperty().bind(this.viewModel.movableForwardProperty().not());
         this.viewModel.files().getRecentFiles().subscribe(this::showRecentFiles);
         showRecentFiles();
-        this.examplesMenu.getItems().setAll(exampleItems());
+        this.examplesMenu.getItems().setAll(Arrays.stream(Example.Topic.values()).map(this::exampleMenu).toList());
     }
 
-    /// Creates an entry for each example, with a line between the topics.
-    private List<MenuItem> exampleItems() {
-        final var items = new ArrayList<MenuItem>();
-        var topic = Example.Topic.BASICS;
-        for (final var example : Example.values()) {
-            if (example.topic() != topic) {
-                items.add(new SeparatorMenuItem());
-                topic = example.topic();
-            }
-            final var item = new MenuItem(Messages.format("example." + example.id()));
-            item.setMnemonicParsing(false);
-            item.setOnAction(_ -> this.viewModel.files().openExample(example));
-            items.add(item);
-        }
-        return items;
+    /// Creates the menu with the examples of a topic.
+    private Menu exampleMenu(final Example.Topic topic) {
+        final var menu = new Menu(Messages.format("exampleTopic." + topic.name()));
+        menu.setMnemonicParsing(false);
+        menu.getItems().setAll(Arrays.stream(Example.values()).filter(example -> example.topic() == topic)
+                .map(example -> {
+                    final var item = new MenuItem(Messages.format("example." + example.id()));
+                    item.setMnemonicParsing(false);
+                    item.setOnAction(_ -> this.viewModel.files().openExample(example));
+                    return item;
+                }).toList());
+        return menu;
     }
 
     private void showRecentFiles() {
