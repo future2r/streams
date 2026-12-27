@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.ButtonType?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.control.DialogPane" styleClass="about-pane" xmlns="http://javafx.com/javafx/27"
+    xmlns:fx="http://javafx.com/fxml/1">
+
+    <content>
+        <VBox styleClass="about-content">
+            <HBox styleClass="about-header">
+                <!-- the larger icon keeps its edges sharp on scaled screens -->
+                <ImageView fitWidth="64" fitHeight="64" preserveRatio="true" smooth="true">
+                    <image><Image url="@../icons/app-128.png" /></image>
+                </ImageView>
+                <VBox styleClass="about-title">
+                    <Label text="%application.title" styleClass="about-name" />
+                    <Label fx:id="versionLabel" />
+                    <!-- a minimum height of -Infinity is the preferred one: the text wraps instead of being cut off -->
+                    <Label text="%about.description" styleClass="about-description" wrapText="true"
+                        minHeight="-Infinity" />
+                </VBox>
+            </HBox>
+            <Separator />
+            <GridPane styleClass="about-details">
+                <Label text="%about.java" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                <Label fx:id="javaLabel" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                <Label text="%about.javaFx" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                <Label fx:id="javaFxLabel" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                <Label text="%about.operatingSystem" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                <Label fx:id="operatingSystemLabel" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+            </GridPane>
+        </VBox>
+    </content>
+
+    <buttonTypes>
+        <ButtonType text="%about.close" buttonData="CANCEL_CLOSE" />
+    </buttonTypes>
+
+</fx:root>

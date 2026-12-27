@@ -1,0 +1,79 @@
+name: Release
+
+# A tag vX.Y.Z builds the application for each platform and publishes the ZIPs as a GitHub release.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        # jlink and jpackage build only for the platform they run on: one runner per platform.
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Installs the JDK and registers it in ~/.m2/toolchains.xml; the last one becomes JAVA_HOME.
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+
+      # The tagged commit must carry the version of the tag. jpackage accepts only numeric versions.
+      - name: Check the version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag $GITHUB_REF_NAME is not of the form vX.Y.Z."
+            exit 1
+          fi
+          for property in project.version app.version; do
+            value="$(./mvnw --batch-mode --quiet --non-recursive help:evaluate -Dexpression="$property" -DforceStdout)"
+            if [[ "$value" != "$version" ]]; then
+              echo "::error::The tag is $GITHUB_REF_NAME, but $property in pom.xml is $value."
+              exit 1
+            fi
+          done
+
+      - name: Package with Maven
+        run: ./mvnw --batch-mode -Ppackage verify
+
+      - name: Upload the ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: streams-${{ matrix.os }}
+          path: target/streams-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download the ZIPs
+        uses: actions/download-artifact@v8
+        with:
+          path: zips
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" zips/*.zip --repo "$GITHUB_REPOSITORY" --title "Streams ${GITHUB_REF_NAME#v}" --generate-notes

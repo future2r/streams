@@ -1,0 +1,51 @@
+/*
+ * The colors of the application. The light scheme uses the colors of Modena, the default style of JavaFX.
+ */
+
+/* The other colors of Modena are derived from these. */
+@media (prefers-color-scheme: dark) {
+    .root {
+        -fx-base: #2d3237;
+        -fx-background: #24282c;
+        -fx-control-inner-background: #1b1e21;
+        -fx-control-inner-background-alt: #22262a;
+        -fx-accent: #1f6f96;
+        -fx-default-button: #1f6f96;
+        -fx-focus-color: #5fc0ea;
+        -fx-faint-focus-color: #5fc0ea22;
+        -fx-selection-bar-non-focused: #3a4148;
+        -fx-box-border: #454c53;
+    }
+}
+
+.status-bar {
+    -fx-padding: 0.3em 0.8em;
+    -fx-border-color: -fx-box-border transparent transparent transparent;
+    -fx-background-color: -fx-background;
+}
+
+.about-content {
+    -fx-spacing: 1em;
+}
+
+.about-header {
+    -fx-spacing: 1.2em;
+}
+
+.about-title {
+    -fx-spacing: 0.3em;
+}
+
+.about-name {
+    -fx-font-size: 1.5em;
+    -fx-font-weight: bold;
+}
+
+.about-description {
+    -fx-pref-width: 22em;
+}
+
+.about-details {
+    -fx-hgap: 1.2em;
+    -fx-vgap: 0.3em;
+}

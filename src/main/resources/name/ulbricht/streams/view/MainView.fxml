@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Menu?>
+<?import javafx.scene.control.MenuBar?>
+<?import javafx.scene.control.MenuItem?>
+<?import javafx.scene.control.RadioMenuItem?>
+<?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import name.ulbricht.streams.view.MainViewModel?>
+
+<BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    fx:id="rootPane" fx:controller="name.ulbricht.streams.view.MainViewController">
+
+    <fx:define>
+        <MainViewModel fx:id="viewModel" />
+        <ToggleGroup fx:id="appearanceGroup" />
+    </fx:define>
+
+    <top>
+        <MenuBar useSystemMenuBar="true">
+            <Menu text="%menu.file">
+                <MenuItem text="%menu.file.exit" onAction="#handleExit" />
+            </Menu>
+            <Menu text="%menu.view">
+                <Menu text="%menu.view.appearance">
+                    <RadioMenuItem fx:id="systemMenuItem" text="%menu.view.appearance.system"
+                        toggleGroup="$appearanceGroup" />
+                    <RadioMenuItem fx:id="lightMenuItem" text="%menu.view.appearance.light"
+                        toggleGroup="$appearanceGroup" />
+                    <RadioMenuItem fx:id="darkMenuItem" text="%menu.view.appearance.dark"
+                        toggleGroup="$appearanceGroup" />
+                </Menu>
+            </Menu>
+            <Menu text="%menu.help">
+                <MenuItem text="%menu.help.about" onAction="#handleAbout" />
+            </Menu>
+        </MenuBar>
+    </top>
+
+    <bottom>
+        <HBox styleClass="status-bar">
+            <Label fx:id="statusLabel" text="%status.ready" />
+        </HBox>
+    </bottom>
+
+</BorderPane>
