@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
+    styleClass="properties">
+    <StackPane alignment="TOP_LEFT">
+        <Label fx:id="hintLabel" text="%properties.hint" styleClass="muted-text" wrapText="true" />
+        <VBox fx:id="contentBox" styleClass="properties-content">
+            <VBox>
+                <Label fx:id="titleLabel" styleClass="properties-title" />
+                <Label fx:id="groupLabel" styleClass="muted-text" />
+            </VBox>
+            <HBox styleClass="field-buttons">
+                <Button fx:id="backButton" text="←" accessibleText="%menu.edit.moveBack" onAction="#handleMoveBack" />
+                <Button fx:id="forwardButton" text="→" accessibleText="%menu.edit.moveForward"
+                    onAction="#handleMoveForward" />
+                <Button text="%properties.remove" onAction="#handleRemove" />
+            </HBox>
+            <Label fx:id="problemLabel" styleClass="problem" wrapText="true" managed="${problemLabel.visible}" />
+            <VBox fx:id="fieldsBox" styleClass="properties-content" />
+            <VBox>
+                <Label text="%properties.explanation" styleClass="heading" />
+                <Label fx:id="explanationLabel" wrapText="true" />
+            </VBox>
+            <VBox fx:id="characteristicsBox" styleClass="field" managed="${characteristicsBox.visible}">
+                <Label text="%properties.characteristics" styleClass="heading" />
+                <FlowPane fx:id="characteristicsPane" styleClass="chips" />
+                <Label fx:id="lostLabel" styleClass="muted-text" wrapText="true" managed="${lostLabel.visible}" />
+            </VBox>
+            <VBox>
+                <Label text="%properties.types" styleClass="heading" />
+                <Label fx:id="typesLabel" wrapText="true" />
+            </VBox>
+        </VBox>
+    </StackPane>
+</fx:root>

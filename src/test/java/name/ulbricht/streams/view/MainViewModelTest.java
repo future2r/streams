@@ -1,5 +1,6 @@
 package name.ulbricht.streams.view;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -26,7 +27,7 @@ class MainViewModelTest {
     private static final Pipeline NUMBERS = new Pipeline(new Station(Operation.NUMBERS)
             .with(Parameter.VALUES, "3, 1, 2"), new Station(Operation.SORTED), new Station(Operation.TO_LIST));
 
-    private final MainViewModel viewModel = new MainViewModel();
+    private final MainViewModel viewModel = new MainViewModel(new TestDialogs());
 
     @Test
     void goesThroughTheSteps() {
@@ -110,6 +111,92 @@ class MainViewModelTest {
     }
 
     @Test
+    void editsTheSelectedStation() {
+        this.viewModel.setPipeline(NUMBERS);
+        this.viewModel.selectedProperty().set(1);
+        this.viewModel.add(Operation.LIMIT);
+        assertEquals(2, this.viewModel.selectedProperty().get());
+
+        this.viewModel.moveSelected(-1);
+        assertEquals(1, this.viewModel.selectedProperty().get());
+        assertEquals(Operation.LIMIT, this.viewModel.getPipeline().stations().get(1).operation());
+        assertFalse(this.viewModel.movableBackProperty().get());
+        assertTrue(this.viewModel.movableForwardProperty().get());
+
+        this.viewModel.removeSelected();
+        assertEquals(NUMBERS, this.viewModel.getPipeline());
+        assertEquals(1, this.viewModel.selectedProperty().get());
+        this.viewModel.removeSelected();
+        this.viewModel.removeSelected();
+        this.viewModel.removeSelected();
+        assertEquals(new Pipeline(), this.viewModel.getPipeline());
+        assertEquals(MainViewModel.NONE, this.viewModel.selectedProperty().get());
+        assertEquals(Optional.empty(), this.viewModel.detailsProperty().get());
+        this.viewModel.removeSelected();
+    }
+
+    @Test
+    void whatIsTypedIsUndoneAtOnce() {
+        this.viewModel.setPipeline(NUMBERS);
+        this.viewModel.selectedProperty().set(0);
+        this.viewModel.setParameter(Parameter.VALUES, "3, 1, ");
+        this.viewModel.setParameter(Parameter.VALUES, "3, 1, x");
+        assertTrue(this.viewModel.detailsProperty().get().orElseThrow().problem().isPresent());
+        this.viewModel.setParameter(Parameter.VALUES, "3, 1");
+        final var typed = this.viewModel.getPipeline();
+
+        this.viewModel.undo();
+        assertEquals(NUMBERS, this.viewModel.getPipeline());
+        assertFalse(this.viewModel.undoableProperty().get());
+        this.viewModel.redo();
+        assertEquals(typed, this.viewModel.getPipeline());
+        assertFalse(this.viewModel.redoableProperty().get());
+    }
+
+    @Test
+    void undoTakesTheSelectionAlong() {
+        this.viewModel.setPipeline(new Pipeline());
+        this.viewModel.add(Operation.NUMBERS);
+        assertEquals(0, this.viewModel.selectedProperty().get());
+        assertTrue(this.viewModel.addableProperty().get().contains(Operation.SORTED));
+        assertFalse(this.viewModel.addableProperty().get().contains(Operation.JOINING));
+
+        this.viewModel.undo();
+        assertEquals(MainViewModel.NONE, this.viewModel.selectedProperty().get());
+        assertFalse(this.viewModel.addableProperty().get().contains(Operation.SORTED));
+    }
+
+    @Test
+    void anotherFunctionStartsWithItsOwnArgument() {
+        this.viewModel.setPipeline(new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.FILTER)));
+        this.viewModel.selectedProperty().set(1);
+
+        this.viewModel.setParameter(Parameter.FUNCTION, "lessThan");
+        this.viewModel.setParameter(Parameter.ARGUMENT, "7");
+        this.viewModel.setParameter(Parameter.FUNCTION, "divisibleBy");
+
+        assertEquals("3", this.viewModel.getPipeline().stations().get(1).argument());
+    }
+
+    @Test
+    void switchingTheModeCanBeUndone() {
+        this.viewModel.setPipeline(NUMBERS);
+        this.viewModel.parallelProperty().set(true);
+        this.viewModel.undo();
+        assertFalse(this.viewModel.parallelProperty().get());
+        assertEquals(NUMBERS, this.viewModel.getPipeline());
+        assertTrue(this.viewModel.redoableProperty().get());
+    }
+
+    @Test
+    void theLineInsideABlockIsMarked() {
+        this.viewModel.setPipeline(new Pipeline(new Station(Operation.TEXT_FILE), new Station(Operation.TO_LIST)));
+        this.viewModel.stepForward();
+        assertEquals(0, this.viewModel.currentStationProperty().get());
+        assertEquals(1, this.viewModel.currentLineProperty().get());
+    }
+
+    @Test
     void theZoomHasLimits() {
         for (var i = 0; i < 50; i++) {
             this.viewModel.zoomIn();
@@ -124,8 +211,9 @@ class MainViewModelTest {
     @Test
     void returnsTheSettingsItWasGiven() {
         final var window = new WindowState(1, 2, 900, 600, false);
-        final var settings = new Settings(Optional.of(window), Appearance.DARK, Speed.FAST);
-        final var viewModel = new MainViewModel();
+        final var settings = new Settings(Optional.of(window), Appearance.DARK, Speed.FAST,
+                List.of(Path.of("a.streams")));
+        final var viewModel = new MainViewModel(new TestDialogs());
 
         viewModel.applySettings(settings);
 

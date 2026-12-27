@@ -369,3 +369,113 @@
 .result-type {
     -fx-text-fill: -streams-muted;
 }
+
+.palette {
+    -fx-spacing: 0.7em;
+    -fx-padding: 0.8em;
+}
+
+.palette-group {
+    -fx-spacing: 0.25em;
+}
+
+.palette-entry {
+    -fx-alignment: center-left;
+    -fx-padding: 0.2em 0.7em;
+    -fx-background-color: -streams-line, -streams-kind;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 4, 3;
+    -fx-text-fill: -streams-text;
+    -streams-kind: -streams-stateless;
+}
+
+.palette-entry:hover {
+    -fx-background-color: -streams-accent, -streams-kind;
+}
+
+.palette-entry:focused {
+    -fx-background-color: -streams-accent, -streams-kind;
+    -fx-background-insets: 0, 2;
+}
+
+.palette-entry.source {
+    -streams-kind: -streams-source;
+}
+
+.palette-entry.stateful {
+    -streams-kind: -streams-stateful;
+}
+
+.palette-entry.gatherer {
+    -streams-kind: -streams-gatherer;
+}
+
+.palette-entry.terminal,
+.palette-entry.collector {
+    -streams-kind: -streams-terminal;
+}
+
+.side-pane {
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.properties {
+    -fx-padding: 0.8em 1em;
+}
+
+.properties-content {
+    -fx-spacing: 0.9em;
+}
+
+.properties-title {
+    -fx-font-size: 1.25em;
+    -fx-font-weight: bold;
+}
+
+.field {
+    -fx-spacing: 0.3em;
+}
+
+.field-buttons {
+    -fx-spacing: 0.4em;
+}
+
+.field > *:wrong {
+    -fx-focus-color: -streams-wrong;
+    -fx-text-box-border: -streams-wrong;
+    -fx-box-border: -streams-wrong;
+}
+
+.problem {
+    -fx-text-fill: -streams-wrong;
+}
+
+.muted-text {
+    -fx-text-fill: -streams-muted;
+}
+
+.chips {
+    -fx-hgap: 0.4em;
+    -fx-vgap: 0.4em;
+}
+
+.chip {
+    -fx-padding: 0.15em 0.7em;
+    -fx-background-color: -streams-accent, -streams-highlight;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 10, 9;
+    -fx-text-fill: -streams-text;
+}
+
+.chip:lost {
+    -fx-background-color: transparent;
+    -fx-border-color: -streams-line;
+    -fx-border-radius: 10;
+    -fx-border-style: segments(3, 3);
+    -fx-text-fill: -streams-muted;
+}
+
+.chip:lost .text {
+    -fx-strikethrough: true;
+}

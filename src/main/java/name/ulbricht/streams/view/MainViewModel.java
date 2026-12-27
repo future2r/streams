@@ -1,7 +1,10 @@
 package name.ulbricht.streams.view;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
@@ -24,6 +27,8 @@ import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.code.JavaCode;
 import name.ulbricht.streams.diagram.Narration;
 import name.ulbricht.streams.diagram.ValueTexts;
+import name.ulbricht.streams.edit.Editor;
+import name.ulbricht.streams.edit.History;
 import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
@@ -89,17 +94,43 @@ public final class MainViewModel {
     private final ReadOnlyStringWrapper resultType = new ReadOnlyStringWrapper(this, "resultType", "");
     private final ReadOnlyStringWrapper status = new ReadOnlyStringWrapper(this, "status", "");
 
+    private final ReadOnlyIntegerWrapper currentLine = new ReadOnlyIntegerWrapper(this, "currentLine", NONE);
+    private final ReadOnlyObjectWrapper<Optional<StationDetails>> details =
+            new ReadOnlyObjectWrapper<>(this, "details", Optional.empty());
+    private final ReadOnlyObjectWrapper<Set<Operation>> addable =
+            new ReadOnlyObjectWrapper<>(this, "addable", Set.of());
+    private final ReadOnlyBooleanWrapper movableBack = new ReadOnlyBooleanWrapper(this, "movableBack");
+    private final ReadOnlyBooleanWrapper movableForward = new ReadOnlyBooleanWrapper(this, "movableForward");
+    private final ReadOnlyBooleanWrapper undoable = new ReadOnlyBooleanWrapper(this, "undoable");
+    private final ReadOnlyBooleanWrapper redoable = new ReadOnlyBooleanWrapper(this, "redoable");
+    private final History history = new History();
+    private final Dialogs dialogs;
+    private final FileViewModel files;
+
     /// Creates the state of a new window.
-    public MainViewModel() {
+    ///
+    /// @param dialogs asks the user
+    public MainViewModel(final Dialogs dialogs) {
+        this.dialogs = dialogs;
         this.parallel.subscribe(value -> {
             if (value != getPipeline().parallel()) {
-                show(new Pipeline(getPipeline().stations(), value));
+                change(new Pipeline(getPipeline().stations(), value), Optional.empty(), this.selected.get());
             }
         });
         this.step.subscribe(this::updateStep);
+        this.selected.subscribe(this::updateSelection);
+        this.selected.subscribe(this.history::endTopic);
         setPipeline(new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.FILTER),
                 new Station(Operation.MAP), new Station(Operation.SORTED).with(Parameter.DESCENDING, "true"),
                 new Station(Operation.LIMIT).with(Parameter.COUNT, "2"), new Station(Operation.TO_LIST)));
+        this.files = new FileViewModel(this, dialogs);
+    }
+
+    /// Returns the file of the pipeline and its commands.
+    ///
+    /// @return the view model of the file
+    public FileViewModel files() {
+        return this.files;
     }
 
     /// The color scheme.
@@ -165,14 +196,21 @@ public final class MainViewModel {
         return this.playing.getReadOnlyProperty();
     }
 
-    /// The index of the station where the current step happens, which is also the index of its line of code.
+    /// The index of the station where the current step happens.
     ///
     /// @return the property, [#NONE] before the first step
     public ReadOnlyIntegerProperty currentStationProperty() {
         return this.currentStation.getReadOnlyProperty();
     }
 
-    /// The Java code, one line per station.
+    /// The index of the line of code that is running.
+    ///
+    /// @return the property, [#NONE] before the first step
+    public ReadOnlyIntegerProperty currentLineProperty() {
+        return this.currentLine.getReadOnlyProperty();
+    }
+
+    /// The Java code in lines.
     ///
     /// @return the property, an empty list if the pipeline cannot run
     public ReadOnlyObjectProperty<List<String>> codeProperty() {
@@ -207,6 +245,48 @@ public final class MainViewModel {
         return this.status.getReadOnlyProperty();
     }
 
+    /// The properties of the selected station.
+    ///
+    /// @return the property, holding nothing if none is selected
+    public ReadOnlyObjectProperty<Optional<StationDetails>> detailsProperty() {
+        return this.details.getReadOnlyProperty();
+    }
+
+    /// The operations that can be added after the selected station.
+    ///
+    /// @return the property, never `null`
+    public ReadOnlyObjectProperty<Set<Operation>> addableProperty() {
+        return this.addable.getReadOnlyProperty();
+    }
+
+    /// Whether the selected station can move towards the beginning.
+    ///
+    /// @return the property
+    public ReadOnlyBooleanProperty movableBackProperty() {
+        return this.movableBack.getReadOnlyProperty();
+    }
+
+    /// Whether the selected station can move towards the end.
+    ///
+    /// @return the property
+    public ReadOnlyBooleanProperty movableForwardProperty() {
+        return this.movableForward.getReadOnlyProperty();
+    }
+
+    /// Whether there is a change to undo.
+    ///
+    /// @return the property
+    public ReadOnlyBooleanProperty undoableProperty() {
+        return this.undoable.getReadOnlyProperty();
+    }
+
+    /// Whether there is an undone change to do again.
+    ///
+    /// @return the property
+    public ReadOnlyBooleanProperty redoableProperty() {
+        return this.redoable.getReadOnlyProperty();
+    }
+
     /// Returns the pipeline.
     ///
     /// @return the pipeline
@@ -214,13 +294,69 @@ public final class MainViewModel {
         return this.run.get().pipeline();
     }
 
-    /// Shows a pipeline from its beginning.
+    /// Shows another pipeline from its beginning. This cannot be undone.
     ///
     /// @param pipeline the pipeline
     public void setPipeline(final Pipeline pipeline) {
         this.selected.set(NONE);
         this.step.set(0);
+        this.history.clear();
         show(pipeline);
+    }
+
+    /// Adds an operation after the selected station, or at the end, and selects it. A source or a terminal operation
+    /// takes the place of the one there is.
+    ///
+    /// @param operation the operation; without effect if it does not fit
+    public void add(final Operation operation) {
+        Editor.add(getPipeline(), selection(), operation).ifPresent(this::change);
+    }
+
+    /// Removes the selected station and selects the one that takes its place.
+    public void removeSelected() {
+        selection().ifPresent(index -> {
+            final var pipeline = Editor.remove(getPipeline(), index);
+            change(pipeline, Optional.empty(), Math.min(index, pipeline.stations().size() - 1));
+        });
+    }
+
+    /// Moves the selected station, if possible.
+    ///
+    /// @param distance 1 to move it towards the end, -1 towards the beginning
+    public void moveSelected(final int distance) {
+        selection().flatMap(index -> Editor.move(getPipeline(), index, distance)).ifPresent(this::change);
+    }
+
+    /// Changes a parameter of the selected station. Another function starts with its own default argument.
+    ///
+    /// @param parameter the parameter
+    /// @param value     the new value
+    public void setParameter(final Parameter parameter, final String value) {
+        selection().ifPresent(index -> {
+            final var old = getPipeline().stations().get(index);
+            if (old.get(parameter).equals(value)) {
+                return;
+            }
+            final var changed = old.with(parameter, value);
+            final var station = parameter != Parameter.FUNCTION ? changed : changed.function()
+                    .map(block -> changed.with(Parameter.ARGUMENT, block.defaultArgument())).orElse(changed);
+            change(Editor.replace(getPipeline(), index, station), Optional.of(parameter), index);
+        });
+    }
+
+    /// Lets the user choose the file of the selected source.
+    public void chooseSourceFile() {
+        this.dialogs.chooseSourceFile().ifPresent(path -> setParameter(Parameter.PATH, path.toString()));
+    }
+
+    /// Undoes the last change.
+    public void undo() {
+        this.history.undo(getPipeline()).ifPresent(this::show);
+    }
+
+    /// Does the last undone change again.
+    public void redo() {
+        this.history.redo(getPipeline()).ifPresent(this::show);
     }
 
     /// Runs the pipeline again: the order in a parallel stream is different every time.
@@ -318,6 +454,7 @@ public final class MainViewModel {
     public void applySettings(final Settings settings) {
         this.appearance.set(settings.appearance());
         this.speed.set(settings.speed());
+        this.files.setRecentFiles(settings.recent());
     }
 
     /// Returns the settings to store.
@@ -325,7 +462,22 @@ public final class MainViewModel {
     /// @param window position and size of the main window
     /// @return the settings
     public Settings getSettings(final WindowState window) {
-        return new Settings(Optional.of(window), this.appearance.get(), this.speed.get());
+        return new Settings(Optional.of(window), this.appearance.get(), this.speed.get(),
+                this.files.getRecentFiles());
+    }
+
+    private Optional<Integer> selection() {
+        return this.selected.get() == NONE ? Optional.empty() : Optional.of(this.selected.get());
+    }
+
+    private void change(final Editor.Change change) {
+        change(change.pipeline(), Optional.empty(), change.index());
+    }
+
+    private void change(final Pipeline pipeline, final Optional<Object> topic, final int newSelection) {
+        this.history.record(getPipeline(), topic);
+        show(pipeline);
+        this.selected.set(newSelection);
     }
 
     /// Runs a pipeline. If the last run was at its end, the new one is too, so that the effect of a change is visible
@@ -334,13 +486,16 @@ public final class MainViewModel {
         this.playing.set(false);
         final var atEnd = this.step.get() > 0 && this.step.get() == this.stepCount.get();
         final var newRun = Run.of(pipeline);
+        if (this.selected.get() >= pipeline.stations().size()) {
+            this.selected.set(NONE);
+        }
         final var steps = newRun.recording().map(recording -> recording.steps().size()).orElse(0);
         // whoever sees the new run must not see a step that it does not have
         this.step.set(0);
         this.stepCount.set(steps);
         this.run.set(newRun);
         this.parallel.set(pipeline.parallel());
-        this.code.set(newRun.analysis().isRunnable() ? JavaCode.of(pipeline).lines() : List.of());
+        this.code.set(newRun.analysis().isRunnable() ? JavaCode.of(pipeline).allLines() : List.of());
         this.resultType.set(newRun.analysis().resultType(pipeline).orElse(""));
         this.status.set(newRun.recording().map(recording -> Messages.format(
                 recording.truncated() ? "status.truncated" : "status.run",
@@ -348,12 +503,27 @@ public final class MainViewModel {
                 String.valueOf(steps), String.valueOf(Values.MAX_COUNT))).orElse(""));
         this.step.set(atEnd ? steps : 0);
         updateStep();
+        updateSelection();
+        this.undoable.set(this.history.canUndo());
+        this.redoable.set(this.history.canRedo());
+    }
+
+    private void updateSelection() {
+        final var pipeline = getPipeline();
+        this.details.set(selection().map(index -> StationDetails.of(pipeline, this.run.get().analysis(), index)));
+        this.addable.set(Arrays.stream(Operation.values())
+                .filter(operation -> Editor.add(pipeline, selection(), operation).isPresent())
+                .collect(Collectors.toUnmodifiableSet()));
+        this.movableBack.set(selection().flatMap(index -> Editor.move(pipeline, index, -1)).isPresent());
+        this.movableForward.set(selection().flatMap(index -> Editor.move(pipeline, index, 1)).isPresent());
     }
 
     private void updateStep() {
         final var count = this.step.get();
         final var recording = this.run.get().recording();
         this.currentStation.set(count == 0 ? NONE : recording.orElseThrow().steps().get(count - 1).station());
+        this.currentLine.set(count == 0 ? NONE
+                : this.currentStation.get() + JavaCode.of(getPipeline()).before().size());
         this.narration.set(recording.map(value -> Narration.of(value, count)).orElseGet(this::problemText));
         this.result.set(recording.flatMap(value -> Snapshot.of(value, count).result())
                 .map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).orElse(""));

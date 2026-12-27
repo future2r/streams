@@ -3,6 +3,7 @@ package name.ulbricht.streams.code;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import name.ulbricht.streams.model.Block;
 import name.ulbricht.streams.model.Blocks;
@@ -13,18 +14,25 @@ import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Person;
 import name.ulbricht.streams.model.Pet;
 import name.ulbricht.streams.model.Pipeline;
+import name.ulbricht.streams.model.SampleFiles;
 import name.ulbricht.streams.model.Species;
 import name.ulbricht.streams.model.Station;
 import name.ulbricht.streams.model.Values;
 
 /// A pipeline as Java code.
 ///
-/// @param lines one line per station
-public record JavaCode(List<String> lines) {
+/// @param before the lines before the stream, which open a file
+/// @param lines  one line per station
+/// @param after  the lines after the stream, which close the file
+public record JavaCode(List<String> before, List<String> lines, List<String> after) {
+
+    private static final String INDENT = "    ";
 
     /// Copies the lines.
     public JavaCode {
+        before = List.copyOf(before);
         lines = List.copyOf(lines);
+        after = List.copyOf(after);
     }
 
     /// Writes a pipeline as a statement.
@@ -32,6 +40,15 @@ public record JavaCode(List<String> lines) {
     /// @param pipeline a pipeline that can run
     /// @return the code
     public static JavaCode of(final Pipeline pipeline) {
+        return of(pipeline, pipeline.source().filter(JavaCode::isFile).map(source -> "Path.of("
+                + Literals.quote(isSampleFile(source) ? sampleName(source) : source.get(Parameter.PATH)) + ")")
+                .orElse(""));
+    }
+
+    /// Writes a pipeline as a statement.
+    ///
+    /// @param path the expression for the path of the file, if the source is one
+    private static JavaCode of(final Pipeline pipeline, final String path) {
         final var lines = new ArrayList<String>();
         for (final var station : pipeline.stations()) {
             lines.add(station.operation().isSource()
@@ -39,7 +56,13 @@ public record JavaCode(List<String> lines) {
                     : "        ." + call(station));
         }
         lines.addLast(lines.removeLast() + ";");
-        return new JavaCode(lines);
+        return switch (pipeline.source().orElseThrow().operation()) {
+            case TEXT_FILE -> new JavaCode(List.of("try (var lines = Files.lines(" + path + ")) {"),
+                    lines.stream().map(line -> INDENT + line).toList(), List.of("}"));
+            case BINARY_FILE -> new JavaCode(List.of("var bytes = Files.readAllBytes(" + path + ");"), lines,
+                    List.of());
+            default -> new JavaCode(List.of(), lines, List.of());
+        };
     }
 
     /// Writes a pipeline as a complete source file that prints the result.
@@ -47,18 +70,24 @@ public record JavaCode(List<String> lines) {
     /// @param pipeline a pipeline that can run
     /// @return the content of the file
     public static String program(final Pipeline pipeline) {
-        final var text = new StringBuilder("void main() {\n");
+        final var source = pipeline.source().orElseThrow();
+        final var text = new StringBuilder("void main() " + (isFile(source) ? "throws IOException " : "") + "{\n");
+        if (isFile(source) && isSampleFile(source)) {
+            text.append(sampleFile(source)).append('\n');
+        }
         if (pipeline.source().orElseThrow().operation() == Operation.PERSONS) {
             text.append("    var persons = List.of(\n");
             text.append(Person.SAMPLES.stream().map(person -> "            " + person(person))
                     .collect(Collectors.joining(",\n"))).append(");\n\n");
         }
-        for (final var line : of(pipeline).lines()) {
-            text.append("    ").append(line).append('\n');
-        }
+        final var code = isFile(source) && isSampleFile(source) ? of(pipeline, "file") : of(pipeline);
+        code.before().forEach(line -> text.append(INDENT).append(line).append('\n'));
+        code.lines().forEach(line -> text.append(INDENT).append(line).append('\n'));
         if (hasResult(pipeline)) {
-            text.append("    IO.println(result);\n");
+            // where the variable is visible
+            text.append(INDENT.repeat(code.after().isEmpty() ? 1 : 2)).append("IO.println(result);\n");
         }
+        code.after().forEach(line -> text.append(INDENT).append(line).append('\n'));
         text.append("}\n");
         if (pipeline.source().orElseThrow().operation() == Operation.PERSONS) {
             text.append("""
@@ -76,9 +105,39 @@ public record JavaCode(List<String> lines) {
         return text.toString();
     }
 
+    /// Returns all lines.
+    ///
+    /// @return the lines in their order
+    public List<String> allLines() {
+        return Stream.of(this.before, this.lines, this.after).flatMap(List::stream).toList();
+    }
+
     @Override
     public String toString() {
-        return String.join("\n", this.lines);
+        return String.join("\n", allLines());
+    }
+
+    private static boolean isFile(final Station source) {
+        return source.parameters().containsKey(Parameter.PATH);
+    }
+
+    private static boolean isSampleFile(final Station source) {
+        return source.get(Parameter.PATH).isEmpty();
+    }
+
+    private static String sampleName(final Station source) {
+        return source.operation() == Operation.TEXT_FILE ? SampleFiles.TEXT_NAME : SampleFiles.BINARY_NAME;
+    }
+
+    /// Writes the statements that create the sample file, because the user does not have it.
+    private static String sampleFile(final Station source) {
+        final var write = source.operation() == Operation.TEXT_FILE
+                ? "Files.write(file, List.of(\n" + SampleFiles.TEXT.lines().map(line -> "            "
+                        + Literals.quote(line)).collect(Collectors.joining(",\n")) + "));\n"
+                : "Files.write(file, HexFormat.of().parseHex(\n            " + Literals.quote(SampleFiles.BINARY_DIGITS)
+                        + "));\n";
+        return INDENT + "var file = Files.createTempFile(null, " + Literals.quote(sampleName(source)) + ");\n"
+                + INDENT + "file.toFile().deleteOnExit();\n" + INDENT + write;
     }
 
     private static boolean hasResult(final Pipeline pipeline) {
@@ -104,6 +163,8 @@ public record JavaCode(List<String> lines) {
                     + numbers(station.get(Parameter.MORE_VALUES)) + ")";
             case CONCAT_WORDS -> "Stream.concat(" + words(station.get(Parameter.VALUES)) + ", "
                     + words(station.get(Parameter.MORE_VALUES)) + ")";
+            case TEXT_FILE -> "lines";
+            case BINARY_FILE -> "IntStream.range(0, bytes.length).map(i -> bytes[i] & 0xFF).boxed()";
             default -> throw new IllegalArgumentException(station.operation() + " is no source");
         };
     }

@@ -34,6 +34,12 @@ public enum Operation {
     CONCAT_WORDS("concatWords", "Stream.concat", Group.SOURCE, null, entry(Parameter.VALUES, "Kiwi, Mango, Lime"),
             entry(Parameter.MORE_VALUES, "Leek, Carrot, Onion")),
 
+    /// The lines of a text file.
+    TEXT_FILE("textFile", "Files.lines", Group.SOURCE, null, entry(Parameter.PATH, "")),
+
+    /// The bytes of any file, as numbers from 0 to 255.
+    BINARY_FILE("binaryFile", "Files.readAllBytes", Group.SOURCE, null, entry(Parameter.PATH, "")),
+
     /// Lets the elements pass that meet a condition.
     FILTER("filter", "filter", Group.STATELESS, Block.Kind.PREDICATE, entry(Parameter.FUNCTION, "even"),
             entry(Parameter.ARGUMENT, "")),

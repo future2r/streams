@@ -77,7 +77,8 @@ public final class DiagramView extends ScrollPane {
         final var background = new StackPane(new Group(this.picture));
         background.getStyleClass().add("diagram-background");
         background.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-            if (event.getButton() == MouseButton.PRIMARY) {
+            // moving the picture with the mouse is no click
+            if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress()) {
                 this.viewModel.selectedProperty().set(MainViewModel.NONE);
             }
         });
@@ -212,7 +213,7 @@ public final class DiagramView extends ScrollPane {
             Tooltip.install(box, tooltip(station.fullText()));
         }
         box.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-            if (event.getButton() == MouseButton.PRIMARY) {
+            if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress()) {
                 this.viewModel.selectedProperty().set(station.index());
                 event.consume();
             }

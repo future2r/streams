@@ -81,6 +81,22 @@ class JavaCodeTest {
         assertEquals("var stream = Stream.<Integer>of();", JavaCode.of(new Pipeline(source)).toString());
     }
 
+    @Test
+    void aFileIsClosed() {
+        final var lines = new Pipeline(new Station(Operation.TEXT_FILE).with(Parameter.PATH, "C:\\a.txt"),
+                new Station(Operation.LIMIT), new Station(Operation.COUNT));
+        assertEquals("""
+                try (var lines = Files.lines(Path.of("C:\\\\a.txt"))) {
+                    var result = lines
+                            .limit(3)
+                            .count();
+                }""", JavaCode.of(lines).toString());
+        assertEquals("""
+                var bytes = Files.readAllBytes(Path.of("sample.png"));
+                var stream = IntStream.range(0, bytes.length).map(i -> bytes[i] & 0xFF).boxed();""",
+                JavaCode.of(new Pipeline(new Station(Operation.BINARY_FILE))).toString());
+    }
+
     /// Compiles and runs the code of every operation with every block, and compares it with the recording.
     @Test
     void theCodeDoesWhatTheRecordingShows(@TempDir final Path folder) throws Exception {
@@ -128,6 +144,9 @@ class JavaCodeTest {
             for (final var station : variants(operation)) {
                 if (operation.isSource()) {
                     pipelines.add(new Pipeline(station, new Station(Operation.LIMIT), toList));
+                    if (operation != Operation.ITERATE) {
+                        pipelines.add(new Pipeline(station, new Station(Operation.FOR_EACH)));
+                    }
                     continue;
                 }
                 SOURCES.forEach((type, source) -> {

@@ -1,5 +1,8 @@
 package name.ulbricht.streams.settings;
 
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.prefs.Preferences;
 
@@ -23,7 +26,10 @@ class SettingsStoreTest {
     @Test
     void loadsWhatWasSaved() {
         final var settings = new Settings(Optional.of(new WindowState(-100, 20, 900, 600, true)), Appearance.DARK,
-                Speed.FAST);
+                Speed.FAST, List.of(Path.of("b.streams"), Path.of("a.streams")));
+        // the longer list before must not leave anything
+        new SettingsStore().save(new Settings(Optional.empty(), Appearance.DARK, Speed.FAST,
+                Collections.nCopies(Settings.MAX_RECENT_FILES + 1, Path.of("c.streams"))));
         new SettingsStore().save(settings);
 
         assertEquals(settings, new SettingsStore().load());

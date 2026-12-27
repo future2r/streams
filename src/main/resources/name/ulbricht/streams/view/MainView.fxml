@@ -21,13 +21,13 @@
 <?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 <?import name.ulbricht.streams.view.DiagramView?>
-<?import name.ulbricht.streams.view.MainViewModel?>
+<?import name.ulbricht.streams.view.PalettePane?>
+<?import name.ulbricht.streams.view.PropertiesPane?>
 
 <BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
     fx:id="rootPane" fx:controller="name.ulbricht.streams.view.MainViewController">
 
     <fx:define>
-        <MainViewModel fx:id="viewModel" />
         <ToggleGroup fx:id="appearanceGroup" />
     </fx:define>
 
@@ -35,7 +35,27 @@
         <VBox>
             <MenuBar useSystemMenuBar="true">
                 <Menu text="%menu.file">
+                    <MenuItem text="%menu.file.new" accelerator="Shortcut+N" onAction="#handleNew" />
+                    <MenuItem text="%menu.file.open" accelerator="Shortcut+O" onAction="#handleOpen" />
+                    <Menu fx:id="recentMenu" text="%menu.file.recent" />
+                    <SeparatorMenuItem />
+                    <MenuItem text="%menu.file.save" accelerator="Shortcut+S" onAction="#handleSave" />
+                    <MenuItem text="%menu.file.saveAs" accelerator="Shortcut+Shift+S" onAction="#handleSaveAs" />
+                    <SeparatorMenuItem />
                     <MenuItem text="%menu.file.exit" onAction="#handleExit" />
+                </Menu>
+                <Menu text="%menu.edit">
+                    <MenuItem fx:id="undoMenuItem" text="%menu.edit.undo" accelerator="Shortcut+Z"
+                        onAction="#handleUndo" />
+                    <MenuItem fx:id="redoMenuItem" text="%menu.edit.redo" accelerator="Shortcut+Y"
+                        onAction="#handleRedo" />
+                    <SeparatorMenuItem />
+                    <MenuItem fx:id="moveBackMenuItem" text="%menu.edit.moveBack" accelerator="Alt+Left"
+                        onAction="#handleMoveBack" />
+                    <MenuItem fx:id="moveForwardMenuItem" text="%menu.edit.moveForward" accelerator="Alt+Right"
+                        onAction="#handleMoveForward" />
+                    <MenuItem fx:id="removeMenuItem" text="%menu.edit.remove" accelerator="Delete"
+                        onAction="#handleRemove" />
                 </Menu>
                 <Menu text="%menu.pipeline">
                     <MenuItem text="%menu.pipeline.runAgain" accelerator="F5" onAction="#handleRunAgain" />
@@ -129,6 +149,18 @@
             </ToolBar>
         </VBox>
     </top>
+
+    <left>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" prefWidth="190" styleClass="scroll-pane, side-pane">
+            <PalettePane fx:id="palettePane" />
+        </ScrollPane>
+    </left>
+
+    <right>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" prefWidth="270" styleClass="scroll-pane, side-pane">
+            <PropertiesPane fx:id="propertiesPane" />
+        </ScrollPane>
+    </right>
 
     <center>
         <SplitPane orientation="VERTICAL" dividerPositions="0.78">

@@ -2,6 +2,7 @@ package name.ulbricht.streams.model;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -34,19 +35,48 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
     /// @param input     the type of the elements
     /// @return the station; it does not fit if no function does
     public static Station fitting(final Operation operation, final ValueType input) {
-        final var defaults = new Station(operation);
-        final var station = operation != Operation.TEEING || input.equals(ValueType.INTEGER) ? defaults
-                : defaults.with(Parameter.DOWNSTREAM, Downstream.TO_LIST.id());
-        final var current = station.function();
-        if (operation.isSource() || current.isEmpty() || Analysis.accepts(operation, current.get(), input)) {
-            return station;
+        return new Station(operation).adaptedTo(input);
+    }
+
+    /// Returns a station that fits the elements it will get: replaces only the functions and collectors that cannot
+    /// process them.
+    ///
+    /// @param input the type of the elements
+    /// @return the station; it does not fit if no function does
+    public Station adaptedTo(final ValueType input) {
+        var station = this;
+        final var current = function();
+        if (!this.operation.isSource() && current.isPresent()
+                && !Analysis.accepts(this.operation, current.get(), input)) {
+            station = Blocks.all().stream().filter(block -> block.kind() == current.get().kind()
+                    && Analysis.accepts(this.operation, block, input)).findFirst()
+                    .map(block -> with(Parameter.FUNCTION, block.id())
+                            .with(Parameter.ARGUMENT, block.defaultArgument())).orElse(this);
         }
-        return Blocks.all().stream()
-                .filter(block -> block.kind() == current.get().kind() && Analysis.accepts(operation, block, input))
-                .findFirst()
-                .map(block -> station.with(Parameter.FUNCTION, block.id())
-                        .with(Parameter.ARGUMENT, block.defaultArgument()))
-                .orElse(station);
+        for (final var parameter : List.of(Parameter.VALUE_FUNCTION, Parameter.DOWNSTREAM_FUNCTION)) {
+            if (this.parameters.containsKey(parameter)
+                    && mapper(parameter).filter(block -> !block.accepts(input)).isPresent()) {
+                station = station.with(parameter, Blocks.IDENTITY);
+            }
+        }
+        for (final var parameter : List.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)) {
+            final var elements = station.downstreamInput(input);
+            if (this.parameters.containsKey(parameter)
+                    && downstream(parameter).filter(collector -> !collector.accepts(elements)).isPresent()) {
+                station = station.with(parameter, Downstream.TO_LIST.id());
+            }
+        }
+        return station;
+    }
+
+    /// Returns the type of the elements that the downstream collectors get.
+    ///
+    /// @param input the type of the elements the station gets
+    /// @return the type after the function that is applied before, if there is a valid one
+    public ValueType downstreamInput(final ValueType input) {
+        return this.parameters.containsKey(Parameter.DOWNSTREAM_FUNCTION)
+                ? mapper(Parameter.DOWNSTREAM_FUNCTION).filter(block -> block.accepts(input))
+                        .map(block -> block.outputType(input)).orElse(input) : input;
     }
 
     /// Returns the value of a parameter.

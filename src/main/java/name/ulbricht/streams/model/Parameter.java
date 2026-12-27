@@ -1,5 +1,10 @@
 package name.ulbricht.streams.model;
 
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
 /// The parameters a [Station] can have. Their values are kept as text, as the user types them.
 public enum Parameter {
 
@@ -17,6 +22,9 @@ public enum Parameter {
 
     /// The first element of an endless source.
     SEED,
+
+    /// The path of a file; empty for the one of [SampleFiles].
+    PATH,
 
     /// The id of the [Block] the station applies.
     FUNCTION,
@@ -47,5 +55,28 @@ public enum Parameter {
     DOWNSTREAM,
 
     /// The id of the other [Downstream] collector of `teeing`.
-    SECOND_DOWNSTREAM
+    SECOND_DOWNSTREAM;
+
+    private final String id;
+
+    Parameter() {
+        final var words = name().toLowerCase(Locale.ROOT).split("_");
+        this.id = words[0] + Arrays.stream(words).skip(1)
+                .map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1)).collect(Collectors.joining());
+    }
+
+    /// Finds a parameter.
+    ///
+    /// @param id its id
+    /// @return the parameter, or empty if there is none
+    public static Optional<Parameter> find(final String id) {
+        return Arrays.stream(values()).filter(parameter -> parameter.id.equals(id)).findFirst();
+    }
+
+    /// Returns the name in files and in the keys of the texts.
+    ///
+    /// @return the id
+    public String id() {
+        return this.id;
+    }
 }

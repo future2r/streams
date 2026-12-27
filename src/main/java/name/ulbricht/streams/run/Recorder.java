@@ -1,5 +1,6 @@
 package name.ulbricht.streams.run;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import name.ulbricht.streams.model.Analysis;
+import name.ulbricht.streams.model.Characteristic;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Person;
@@ -93,9 +95,17 @@ public final class Recorder {
     }
 
     private Recording run() {
+        try {
+            return run(openSource(this.pipeline.stations().getFirst()));
+        } catch (final IOException e) {
+            return finish(Recording.Ending.FAILED, Optional.empty(), Optional.of(FileSource.messageOf(e)));
+        }
+    }
+
+    private Recording run(final Spliterator<Token> elements) {
         final var stations = this.pipeline.stations();
         final var terminal = this.pipeline.terminal();
-        var stream = StreamSupport.stream(openSource(stations.getFirst()), this.pipeline.parallel())
+        var stream = StreamSupport.stream(elements, this.pipeline.parallel())
                 .peek(token -> {
                     if (this.pipeline.parallel()) {
                         work();
@@ -210,7 +220,7 @@ public final class Recorder {
                 inputs.stream().map(Token::id).toList());
     }
 
-    private Spliterator<Token> openSource(final Station station) {
+    private Spliterator<Token> openSource(final Station station) throws IOException {
         if (station.operation() == Operation.ITERATE) {
             return new Endless(iterate(station).spliterator());
         }
@@ -223,6 +233,10 @@ public final class Recorder {
                     list(Values.numbers(station.get(Parameter.MORE_VALUES)).orElseThrow()));
             case CONCAT_WORDS -> Stream.concat(list(Values.words(station.get(Parameter.VALUES))),
                     list(Values.words(station.get(Parameter.MORE_VALUES))));
+            // one more than a recording takes, so that the rest is noticed
+            case TEXT_FILE -> list(FileSource.lines(station.get(Parameter.PATH), Values.MAX_COUNT + 1,
+                    MAX_TEXT_LENGTH + 1));
+            case BINARY_FILE -> list(FileSource.bytes(station.get(Parameter.PATH), Values.MAX_COUNT + 1));
             default -> throw new IllegalArgumentException(station.operation() + " is no source");
         };
         final var whole = new SourcePart(0, Step.NO_PART, 0, this.source.size());
@@ -454,7 +468,9 @@ public final class Recorder {
 
         @Override
         public int characteristics() {
-            return this.elements.characteristics();
+            return Recorder.this.analysis.stations().getFirst().characteristics().contains(Characteristic.SIZED)
+                    ? this.elements.characteristics()
+                    : this.elements.characteristics() & ~(Spliterator.SIZED | Spliterator.SUBSIZED);
         }
     }
 

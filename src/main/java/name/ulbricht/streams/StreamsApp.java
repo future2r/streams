@@ -50,7 +50,13 @@ public final class StreamsApp extends Application {
         primaryStage.setScene(new Scene(root,
                 Math.min(WINDOW_WIDTH, screen.getWidth() * 0.9), Math.min(WINDOW_HEIGHT, screen.getHeight() * 0.85)));
         AppIcons.apply(primaryStage);
-        primaryStage.setTitle(Messages.format("application.title"));
+        final var files = this.controller.getViewModel().files();
+        primaryStage.titleProperty().bind(files.titleProperty());
+        primaryStage.setOnCloseRequest(event -> {
+            if (!files.confirmClose()) {
+                event.consume();
+            }
+        });
         primaryStage.setMinWidth(MIN_WINDOW_WIDTH);
         primaryStage.setMinHeight(MIN_WINDOW_HEIGHT);
         // before the window is shown, so that it does not flash in the wrong color

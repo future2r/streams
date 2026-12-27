@@ -91,6 +91,13 @@ class DiagramLayoutTest {
         check(new Pipeline(stations, true));
     }
 
+    /// The first four words are longer than the last four.
+    @Test
+    void nothingOverlapsWhileOneElementBecomesMany() {
+        check(new Pipeline(new Station(Operation.WORDS).with(Parameter.VALUES, "Watermelons berries and some figs"),
+                new Station(Operation.FLAT_MAP).with(Parameter.FUNCTION, "words"), new Station(Operation.TO_LIST)));
+    }
+
     @Test
     void nothingOverlapsWithFiftyGroups() {
         final var range = new Station(Operation.RANGE).with(Parameter.TO, "200");

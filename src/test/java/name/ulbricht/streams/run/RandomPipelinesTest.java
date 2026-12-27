@@ -22,6 +22,7 @@ import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Person;
 import name.ulbricht.streams.model.Pipeline;
+import name.ulbricht.streams.model.SampleFiles;
 import name.ulbricht.streams.model.Station;
 import name.ulbricht.streams.model.Values;
 
@@ -167,6 +168,11 @@ class RandomPipelinesTest {
             // the natural order must stay known
             case RANGE -> object(IntStream.range(1, 11).boxed());
             case ITERATE -> Stream.iterate(1, source.function().orElseThrow().mapper(source.argument())::apply);
+            case TEXT_FILE -> object(SampleFiles.TEXT.lines());
+            case BINARY_FILE -> {
+                final var bytes = SampleFiles.binary();
+                yield object(IntStream.range(0, bytes.length).map(i -> bytes[i] & 0xFF).boxed().toList().stream());
+            }
             case CONCAT_NUMBERS -> Stream.concat(Stream.of(1, 2, 3), Stream.of(10, 20, 30));
             case CONCAT_WORDS -> Stream.concat(Stream.of("Kiwi", "Mango", "Lime"),
                     Stream.of("Leek", "Carrot", "Onion"));

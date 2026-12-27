@@ -12,9 +12,12 @@ import javafx.css.PseudoClass;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Slider;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
@@ -32,6 +35,8 @@ import name.ulbricht.streams.settings.Appearance;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Operates the content of the main window.
@@ -102,6 +107,72 @@ class MainViewTest {
     }
 
     @Test
+    void thePropertiesChangeTheStation() throws Exception {
+        final var window = Window.open();
+        final var viewModel = window.viewModel();
+        Fx.run(() -> viewModel.selectedProperty().set(1));
+        final var root = window.<PropertiesPane>control("propertiesPane");
+        assertNull(root.lookup("#argument"));
+
+        Fx.run(() -> {
+            @SuppressWarnings("unchecked")
+            final var functions = (ComboBox<StationDetails.Option>) root.lookup("#function");
+            functions.setValue(functions.getItems().stream().filter(option -> option.value().equals("greaterThan"))
+                    .findFirst().orElseThrow());
+        });
+        final var argument = (TextField) root.lookup("#argument");
+        assertEquals("5", argument.getText());
+
+        Fx.run(() -> argument.setText("x"));
+        assertTrue(argument.getPseudoClassStates().contains(PseudoClass.getPseudoClass("wrong")));
+        Fx.run(() -> argument.setText("7"));
+        assertSame(argument, root.lookup("#argument"));
+        assertEquals("7", viewModel.getPipeline().stations().get(1).argument());
+
+        Fx.run(viewModel::undo);
+        assertEquals("5", argument.getText());
+        Fx.run(viewModel::undo);
+        assertEquals("even", viewModel.getPipeline().stations().get(1).get(Parameter.FUNCTION));
+        assertFalse(viewModel.undoableProperty().get());
+    }
+
+    /// A text field cannot show a line break, but it must not take it away.
+    @Test
+    void showingAStationDoesNotChangeIt() throws Exception {
+        final var window = Window.open();
+        final var viewModel = window.viewModel();
+        for (final var operation : Operation.values()) {
+            final var stations = new ArrayList<Station>();
+            if (!operation.isSource()) {
+                stations.add(new Station(Operation.WORDS));
+            }
+            final var station = new Station(operation);
+            stations.add(operation == Operation.JOINING ? station.with(Parameter.SEPARATOR, "\n") : station);
+            final var pipeline = new Pipeline(stations, false);
+            Fx.run(() -> {
+                viewModel.setPipeline(pipeline);
+                viewModel.selectedProperty().set(stations.size() - 1);
+            });
+            assertEquals(pipeline, viewModel.getPipeline());
+        }
+    }
+
+    @Test
+    void thePaletteAddsStations() throws Exception {
+        final var window = Window.open();
+        final var entries = window.<PalettePane>control("palettePane").lookupAll(".palette-entry").stream()
+                .map(Button.class::cast).toList();
+        assertEquals(Operation.values().length, entries.size());
+
+        Fx.run(() -> entries.stream().filter(entry -> entry.getText().equals("distinct")).findFirst().orElseThrow()
+                .fire());
+
+        final var viewModel = window.viewModel();
+        assertEquals(Operation.DISTINCT, viewModel.getPipeline().stations().get(viewModel.selectedProperty().get())
+                .operation());
+    }
+
+    @Test
     void everyTextFitsWithTheRealFonts() throws Exception {
         final var window = Window.open();
         final var view = window.<DiagramView>control("diagramView");
@@ -158,7 +229,7 @@ class MainViewTest {
     @EnabledIfSystemProperty(named = "screenshots", matches = ".+")
     void renderPipelines() throws Exception {
         final var pipelines = Map.of(
-                "simple", new MainViewModel().getPipeline(),
+                "simple", new MainViewModel(new TestDialogs()).getPipeline(),
                 "flat", new Pipeline(new Station(Operation.PERSONS), new Station(Operation.FLAT_MAP)
                         .with(Parameter.FUNCTION, "pets"), new Station(Operation.FILTER)
                         .with(Parameter.FUNCTION, "isSpecies").with(Parameter.ARGUMENT, "CAT"),
@@ -176,6 +247,7 @@ class MainViewTest {
                 final var image = Fx.call(() -> {
                     window.viewModel().appearanceProperty().set(dark ? Appearance.DARK : Appearance.LIGHT);
                     window.viewModel().setPipeline(entry.getValue());
+                    window.viewModel().selectedProperty().set(1);
                     window.viewModel().stepProperty().set(window.viewModel().stepCountProperty().get() * 3 / 5);
                     return window.scene().snapshot(null);
                 });

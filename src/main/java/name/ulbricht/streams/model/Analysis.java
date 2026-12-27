@@ -2,6 +2,8 @@ package name.ulbricht.streams.model;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -98,7 +100,7 @@ public record Analysis(List<Finding> stations) {
     }
 
     private static String downstreamType(final Station station, final ValueType input) {
-        final var element = downstreamInput(station, input).javaName();
+        final var element = station.downstreamInput(input).javaName();
         return switch (station.downstream(Parameter.DOWNSTREAM).orElseThrow()) {
             case TO_LIST -> "List<" + element + ">";
             case TO_SET -> "Set<" + element + ">";
@@ -168,7 +170,7 @@ public record Analysis(List<Finding> stations) {
                 case FUNCTION -> accepts(station.operation(), station.function().orElseThrow(), input);
                 case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> station.mapper(parameter).orElseThrow().accepts(input);
                 case DOWNSTREAM, SECOND_DOWNSTREAM -> station.downstream(parameter).orElseThrow()
-                        .accepts(downstreamInput(station, input));
+                        .accepts(station.downstreamInput(input));
                 default -> true;
             };
             if (!fits) {
@@ -177,13 +179,6 @@ public record Analysis(List<Finding> stations) {
         }
         return accepts(station.operation(), input) ? Optional.empty()
                 : Optional.of(new Problem(Problem.Kind.WRONG_TYPE, Optional.empty()));
-    }
-
-    /// Returns the type of the elements a downstream collector gets. The mapper before it has been checked already,
-    /// because it is the parameter before.
-    private static ValueType downstreamInput(final Station station, final ValueType input) {
-        return station.parameters().containsKey(Parameter.DOWNSTREAM_FUNCTION)
-                ? station.mapper(Parameter.DOWNSTREAM_FUNCTION).orElseThrow().outputType(input) : input;
     }
 
     private static boolean isValid(final Station station, final Parameter parameter) {
@@ -199,14 +194,24 @@ public record Analysis(List<Finding> stations) {
             case SIZE -> Numbers.parse(value).stream().anyMatch(size -> size > 0 && size <= Values.MAX_COUNT);
             case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> station.mapper(parameter).isPresent();
             case DOWNSTREAM, SECOND_DOWNSTREAM -> station.downstream(parameter).isPresent();
+            case PATH -> isPath(value);
             case DESCENDING, SEPARATOR -> true;
         };
     }
 
+    private static boolean isPath(final String text) {
+        try {
+            Path.of(text);
+            return true;
+        } catch (InvalidPathException _) {
+            return false;
+        }
+    }
+
     private static Optional<ValueType> outputType(final Station station, final Optional<ValueType> input) {
         return switch (station.operation()) {
-            case NUMBERS, RANGE, ITERATE, CONCAT_NUMBERS -> Optional.of(ValueType.INTEGER);
-            case WORDS, CONCAT_WORDS -> Optional.of(ValueType.STRING);
+            case NUMBERS, RANGE, ITERATE, CONCAT_NUMBERS, BINARY_FILE -> Optional.of(ValueType.INTEGER);
+            case WORDS, CONCAT_WORDS, TEXT_FILE -> Optional.of(ValueType.STRING);
             case PERSONS -> Optional.of(ValueType.PERSON);
             case WINDOW_FIXED, WINDOW_SLIDING -> input.map(ValueType::listOf);
             case MAP, FLAT_MAP, MAP_MULTI, MAP_CONCURRENT -> input
@@ -219,12 +224,12 @@ public record Analysis(List<Finding> stations) {
         final var after = EnumSet.noneOf(Characteristic.class);
         after.addAll(before);
         switch (station.operation()) {
-            case NUMBERS, WORDS, PERSONS, CONCAT_NUMBERS, CONCAT_WORDS -> {
+            case NUMBERS, WORDS, PERSONS, CONCAT_NUMBERS, CONCAT_WORDS, BINARY_FILE -> {
                 after.add(Characteristic.ORDERED);
                 after.add(Characteristic.SIZED);
             }
             case RANGE -> after.addAll(EnumSet.allOf(Characteristic.class));
-            case ITERATE -> after.add(Characteristic.ORDERED);
+            case ITERATE, TEXT_FILE -> after.add(Characteristic.ORDERED);
             case FILTER, TAKE_WHILE, DROP_WHILE -> after.remove(Characteristic.SIZED);
             case MAP -> {
                 after.remove(Characteristic.SORTED);

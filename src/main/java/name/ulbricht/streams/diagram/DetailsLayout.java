@@ -129,7 +129,9 @@ final class DetailsLayout {
         final var inputWidth = Math.max(widest(all.stream().map(Row::inputs).toList()),
                 widestPart(this.recording.steps().stream().filter(step -> step.kind() == Step.Kind.HOLD
                         && step.station() == this.station).map(step -> step.token().orElseThrow()).toList()));
-        final var outputWidth = Math.max(widest(all.stream().map(Row::outputs).toList()), Math.max(
+        final var outputWidth = Math.max(
+                // they arrive one after the other, so that others are visible in between
+                all.stream().mapToDouble(row -> widestPart(row.outputs())).max().orElse(0), Math.max(
                 this.canvas.width(Messages.format("diagram.nothing"), TextStyle.SMALL),
                 this.canvas.width(Messages.format("diagram.open"), TextStyle.SMALL)));
         final var slots = Math.min(MAX_ROWS, all.size() + 1);

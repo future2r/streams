@@ -13,10 +13,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
@@ -33,9 +36,19 @@ public final class MainViewController {
     private static final PseudoClass CURRENT = PseudoClass.getPseudoClass("current");
 
     @FXML
-    private MainViewModel viewModel;
-    @FXML
     private BorderPane rootPane;
+    @FXML
+    private Menu recentMenu;
+    @FXML
+    private MenuItem undoMenuItem;
+    @FXML
+    private MenuItem redoMenuItem;
+    @FXML
+    private MenuItem removeMenuItem;
+    @FXML
+    private MenuItem moveBackMenuItem;
+    @FXML
+    private MenuItem moveForwardMenuItem;
     @FXML
     private RadioMenuItem systemMenuItem;
     @FXML
@@ -57,6 +70,10 @@ public final class MainViewController {
     @FXML
     private Button runAgainButton;
     @FXML
+    private PalettePane palettePane;
+    @FXML
+    private PropertiesPane propertiesPane;
+    @FXML
     private DiagramView diagramView;
     @FXML
     private Label narrationLabel;
@@ -69,6 +86,8 @@ public final class MainViewController {
     @FXML
     private Label statusLabel;
 
+    private final MainViewModel viewModel = new MainViewModel(
+            new FxDialogs(() -> this.rootPane.getScene().getWindow(), this::colorScheme));
     private final TextClipboard clipboard = new FxClipboard();
     private final Timeline timer = new Timeline();
 
@@ -83,6 +102,9 @@ public final class MainViewController {
         initializePlayback();
         initializeMode();
         initializeTexts();
+        initializeEditing();
+        this.palettePane.bind(this.viewModel);
+        this.propertiesPane.bind(this.viewModel);
         this.diagramView.bind(this.viewModel);
     }
 
@@ -109,8 +131,55 @@ public final class MainViewController {
     }
 
     @FXML
+    private void handleNew() {
+        this.viewModel.files().newPipeline();
+    }
+
+    @FXML
+    private void handleOpen() {
+        this.viewModel.files().open();
+    }
+
+    @FXML
+    private void handleSave() {
+        this.viewModel.files().save();
+    }
+
+    @FXML
+    private void handleSaveAs() {
+        this.viewModel.files().saveAs();
+    }
+
+    @FXML
     private void handleExit() {
-        Platform.exit();
+        if (this.viewModel.files().confirmClose()) {
+            Platform.exit();
+        }
+    }
+
+    @FXML
+    private void handleUndo() {
+        this.viewModel.undo();
+    }
+
+    @FXML
+    private void handleRedo() {
+        this.viewModel.redo();
+    }
+
+    @FXML
+    private void handleRemove() {
+        this.viewModel.removeSelected();
+    }
+
+    @FXML
+    private void handleMoveBack() {
+        this.viewModel.moveSelected(-1);
+    }
+
+    @FXML
+    private void handleMoveForward() {
+        this.viewModel.moveSelected(1);
     }
 
     @FXML
@@ -183,6 +252,26 @@ public final class MainViewController {
         dialog.setDialogPane(new AboutPane(AboutInfo.ofRuntime()));
         dialog.getDialogPane().getScene().getPreferences().setColorScheme(colorScheme());
         dialog.showAndWait();
+    }
+
+    private void initializeEditing() {
+        this.undoMenuItem.disableProperty().bind(this.viewModel.undoableProperty().not());
+        this.redoMenuItem.disableProperty().bind(this.viewModel.redoableProperty().not());
+        this.removeMenuItem.disableProperty().bind(this.viewModel.selectedProperty().isEqualTo(MainViewModel.NONE));
+        this.moveBackMenuItem.disableProperty().bind(this.viewModel.movableBackProperty().not());
+        this.moveForwardMenuItem.disableProperty().bind(this.viewModel.movableForwardProperty().not());
+        this.viewModel.files().getRecentFiles().subscribe(this::showRecentFiles);
+    }
+
+    private void showRecentFiles() {
+        final var files = this.viewModel.files().getRecentFiles();
+        this.recentMenu.getItems().setAll(files.stream().map(file -> {
+            final var item = new MenuItem(file.toString());
+            item.setMnemonicParsing(false);
+            item.setOnAction(_ -> this.viewModel.files().openRecent(file));
+            return item;
+        }).toList());
+        this.recentMenu.setDisable(files.isEmpty());
     }
 
     private void initializePlayback() {
@@ -261,18 +350,20 @@ public final class MainViewController {
                 final var label = new Label(line);
                 label.setFont(Fonts.code());
                 label.getStyleClass().add("code-line");
+                // a long line is scrolled, not cut off
+                label.setMinWidth(Region.USE_PREF_SIZE);
                 label.setMaxWidth(Double.MAX_VALUE);
                 return label;
             }).toList());
             showCurrentLine();
         });
-        this.viewModel.currentStationProperty().subscribe(this::showCurrentLine);
+        this.viewModel.currentLineProperty().subscribe(this::showCurrentLine);
     }
 
     private void showCurrentLine() {
         final var lines = this.codeBox.getChildren();
         for (var i = 0; i < lines.size(); i++) {
-            lines.get(i).pseudoClassStateChanged(CURRENT, i == this.viewModel.currentStationProperty().get());
+            lines.get(i).pseudoClassStateChanged(CURRENT, i == this.viewModel.currentLineProperty().get());
         }
     }
 

@@ -27,6 +27,9 @@ public final class Narration {
         if (recording.ending() == Recording.Ending.NOT_STARTED) {
             return Messages.format("narration.notStarted");
         }
+        if (recording.ending() == Recording.Ending.FAILED && recording.steps().isEmpty()) {
+            return Messages.format("narration.unreadable", recording.failure().orElse(""));
+        }
         final var text = count == 0 ? Messages.format("narration.start") : describe(recording, count - 1);
         if (count < recording.steps().size()) {
             return text;

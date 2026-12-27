@@ -9,6 +9,9 @@ import java.util.Optional;
 /// @param parallel whether several threads process the elements
 public record Pipeline(List<Station> stations, boolean parallel) {
 
+    /// The number of stations the application allows.
+    public static final int MAX_STATIONS = 50;
+
     /// Copies the stations.
     ///
     /// @throws IllegalArgumentException if a source is not the first or a terminal operation not the last station

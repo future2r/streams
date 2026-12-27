@@ -21,9 +21,15 @@ public final class StationTexts {
     /// @param station the station
     /// @return the text, empty if there is nothing to say
     public static String parameters(final Station station) {
+        // a line break would need more space than a station has
+        return describe(station).replaceAll("\\R", "↵");
+    }
+
+    private static String describe(final Station station) {
         return switch (station.operation()) {
             case NUMBERS, WORDS -> elements(Values.words(station.get(Parameter.VALUES)).size());
             case CONCAT_NUMBERS, CONCAT_WORDS -> Messages.format("station.concat");
+            case TEXT_FILE, BINARY_FILE -> fileName(station.get(Parameter.PATH));
             case PERSONS -> Messages.format("station.persons");
             case RANGE -> Messages.format("station.range", station.get(Parameter.FROM), lastOfRange(station));
             case ITERATE -> Messages.format("station.iterate", station.get(Parameter.SEED), function(station));
@@ -65,6 +71,13 @@ public final class StationTexts {
     /// @return the text
     static String elements(final int count) {
         return Messages.format(count == 1 ? "station.element" : "station.elements", String.valueOf(count));
+    }
+
+    private static String fileName(final String path) {
+        if (path.isEmpty()) {
+            return Messages.format("station.sampleFile");
+        }
+        return path.substring(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
     }
 
     private static String function(final Station station) {

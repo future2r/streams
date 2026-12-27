@@ -31,10 +31,7 @@ final class ChainLayout {
     /// Enough for three short elements in a row.
     private static final double AREA_WIDTH = 116;
 
-    /// The largest number for which a counter has space.
-    private static final int MAX_COUNTER = 9999;
-
-    private static final double LINE_PADDING = 18;
+    private static final double LINE_PADDING = 12;
     private static final double NOTE_HEIGHT = Canvas.LINE_HEIGHT + 4;
 
     /// The place of a station.
@@ -80,7 +77,7 @@ final class ChainLayout {
         if (this.pipeline.source().filter(ChainLayout::isConcat).isPresent()) {
             arrangeInputs();
             left = Math.max(this.inputs.getFirst().column().right(), this.inputs.getLast().column().right())
-                    + 3 * LINE_PADDING;
+                    + 5 * LINE_PADDING;
             top = (this.inputs.getFirst().station().y() + this.inputs.getLast().station().y()) / 2;
         }
         for (var i = 0; i < this.pipeline.stations().size(); i++) {
@@ -137,7 +134,12 @@ final class ChainLayout {
         final var widest = this.withElements ? emissionsOf(index).stream().mapToDouble(this.measure::elementWidth)
                 .max().orElse(0) : 0;
         return 2 * LINE_PADDING + Math.max(widest, Math.max(this.measure.width(typeAfter(index), TextStyle.CODE),
-                this.measure.width(passed(MAX_COUNTER), TextStyle.SMALL)));
+                this.measure.width(Messages.format("diagram.passed", longestCounter(index)), TextStyle.SMALL)));
+    }
+
+    /// Returns a number that is as long as the number of elements that leave a station can become.
+    private String longestCounter(final int index) {
+        return "9".repeat(String.valueOf(this.recording.isEmpty() ? 0 : emissionsOf(index).size()).length());
     }
 
     private List<Token> emissionsOf(final int station) {
@@ -313,14 +315,15 @@ final class ChainLayout {
         if (!this.withElements) {
             return "";
         }
-        final var most = String.valueOf(MAX_COUNTER);
+        final var most = longestCounter(Math.max(index - 1, 0));
         final var station = this.pipeline.stations().get(index);
         return switch (station.operation()) {
             case LIMIT -> Messages.format("diagram.free", station.get(Parameter.COUNT), station.get(Parameter.COUNT));
             case ITERATE -> Messages.format("diagram.suppliedEndless", most);
             default -> {
                 if (station.operation().isSource()) {
-                    yield Messages.format("diagram.supplied", most, most);
+                    yield Messages.format("diagram.supplied", most,
+                            String.valueOf(this.recording.orElseThrow().source().size()));
                 }
                 yield Messages.format(station.operation().isTerminal() ? "diagram.collected" : "diagram.dropped", most);
             }
