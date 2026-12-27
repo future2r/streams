@@ -216,12 +216,43 @@
     -fx-text-fill: -streams-muted;
 }
 
+.element.trackable {
+    -fx-cursor: hand;
+}
+
+.element:tracked {
+    -fx-background-color: -streams-text, -streams-hue;
+    -fx-background-insets: -2, 1;
+    -fx-background-radius: 16, 13;
+}
+
+.element:gone:tracked {
+    -fx-background-color: transparent;
+    -fx-border-color: -streams-text;
+    -fx-border-width: 2;
+    -fx-text-fill: -streams-text;
+}
+
 .element:current {
     -fx-background-color: -streams-accent, -streams-hue;
     -fx-background-insets: -2, 1;
     -fx-background-radius: 16, 13;
     -fx-border-color: transparent;
     -fx-text-fill: -streams-element-text;
+}
+
+/* opaque, because the line runs behind the element */
+.element:unrelated {
+    -fx-background-color: -streams-line, -streams-panel;
+    -fx-text-fill: -streams-muted;
+}
+
+.element:gone:unrelated {
+    -fx-background-color: transparent;
+}
+
+.element:current:unrelated {
+    -fx-background-color: -streams-accent, -streams-panel;
 }
 
 .hue-0 {
@@ -276,6 +307,20 @@
 
 .arrow {
     -fx-fill: -streams-line;
+}
+
+.line:tracked > .connection {
+    -fx-stroke: -streams-text;
+    -fx-stroke-width: 3;
+}
+
+.line:tracked > .arrow {
+    -fx-fill: -streams-text;
+}
+
+.drop-mark > .connection {
+    -fx-stroke: -streams-accent;
+    -fx-stroke-width: 4;
 }
 
 .panel {
@@ -426,6 +471,10 @@
 
 .properties-content {
     -fx-spacing: 0.9em;
+}
+
+.element-track {
+    -fx-padding: 0 0 1em 0;
 }
 
 .properties-title {

@@ -227,6 +227,43 @@ class MainViewModelTest {
     }
 
     @Test
+    void movesAStationOverSeveralOthers() {
+        this.viewModel.setPipeline(new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.SORTED),
+                new Station(Operation.DISTINCT), new Station(Operation.PEEK), new Station(Operation.TO_LIST)));
+        this.viewModel.moveStation(1, 1);
+        assertFalse(this.viewModel.undoableProperty().get());
+
+        this.viewModel.moveStation(1, 3);
+        assertEquals(List.of(Operation.NUMBERS, Operation.DISTINCT, Operation.PEEK, Operation.SORTED,
+                Operation.TO_LIST), this.viewModel.getPipeline().stations().stream().map(Station::operation).toList());
+        assertEquals(3, this.viewModel.selectedProperty().get());
+        this.viewModel.moveStation(3, 4);
+        this.viewModel.undo();
+        assertFalse(this.viewModel.undoableProperty().get());
+    }
+
+    @Test
+    void tracksAnElementUntilThePipelineChanges() {
+        this.viewModel.setPipeline(NUMBERS);
+        final var source = this.viewModel.runProperty().get().recording().orElseThrow().source();
+        this.viewModel.track(source.getFirst().id());
+        this.viewModel.toEnd();
+        assertEquals(source.getFirst().id(), this.viewModel.trackProperty().get().orElseThrow().token().id());
+
+        this.viewModel.track(source.getLast().id());
+        assertEquals(source.getLast().id(), this.viewModel.trackProperty().get().orElseThrow().token().id());
+        this.viewModel.track(source.getLast().id());
+        assertEquals(Optional.empty(), this.viewModel.trackProperty().get());
+
+        this.viewModel.track(source.getLast().id());
+        this.viewModel.clearSelection();
+        assertEquals(Optional.empty(), this.viewModel.trackProperty().get());
+        this.viewModel.track(source.getLast().id());
+        this.viewModel.runAgain();
+        assertEquals(Optional.empty(), this.viewModel.trackProperty().get());
+    }
+
+    @Test
     void theZoomFollowsTheWindowUntilTheUserChoosesOne() {
         this.viewModel.adaptZoom(0.8);
         assertEquals(0.8, this.viewModel.zoomProperty().get());

@@ -23,6 +23,7 @@ import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.model.Station;
 import name.ulbricht.streams.run.Recorder;
 import name.ulbricht.streams.run.Recording;
+import name.ulbricht.streams.run.Track;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -184,6 +185,48 @@ class DiagramLayoutTest {
                 OptionalInt.empty()));
 
         assertTrue(texts.contains(Messages.format("diagram.combine")), texts::toString);
+    }
+
+    @Test
+    void theWayOfTheTrackedElementIsMarked() {
+        final var pipeline = new Pipeline(new Station(Operation.NUMBERS).with(Parameter.VALUES, "1, 2"),
+                new Station(Operation.MAP), new Station(Operation.TO_LIST));
+        final var recording = Recorder.record(pipeline);
+        final var track = Track.of(recording, recording.source().getFirst().id());
+        final var layout = layout(pipeline, Optional.of(recording));
+        final var end = layout.at(recording.steps().size(), OptionalInt.empty(), track);
+
+        assertEquals(List.of(false, false), linesOf(layout.at(0, OptionalInt.empty(), track)));
+        assertEquals(List.of(true, true), linesOf(end));
+        assertEquals(List.of(false, false), linesOf(layout.at(recording.steps().size(), OptionalInt.empty())));
+        final var tracking = end.items().stream().filter(Item.Element.class::isInstance)
+                .map(Item.Element.class::cast).map(Item.Element::tracking).toList();
+        assertTrue(tracking.contains(Item.Element.Tracking.RELATED));
+        assertTrue(tracking.contains(Item.Element.Tracking.UNRELATED));
+        assertFalse(tracking.contains(Item.Element.Tracking.NONE));
+    }
+
+    @Test
+    void aStationIsDroppedBetweenItsNeighbors() {
+        final var pipeline = new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.FILTER),
+                new Station(Operation.MAP), new Station(Operation.SORTED), new Station(Operation.TO_LIST));
+        final var diagram = layout(pipeline, Optional.empty()).at(0, OptionalInt.empty());
+        final var boxes = placesOf(diagram);
+
+        assertEquals(List.of(false, true, true, true, false), stationsOf(diagram).stream()
+                .map(Item.Station::movable).toList());
+        assertEquals(1, diagram.targetOf(1, boxes.get(1).centerX()));
+        assertEquals(1, diagram.targetOf(3, 0));
+        assertEquals(3, diagram.targetOf(1, 10_000));
+        assertEquals(2, diagram.targetOf(1, boxes.get(2).centerX() + 1));
+        assertEquals(Optional.empty(), diagram.markOf(2, 2));
+        assertTrue(diagram.markOf(1, 3).orElseThrow().fromX() > boxes.get(3).right());
+        assertTrue(diagram.markOf(3, 1).orElseThrow().fromX() < boxes.get(1).x());
+    }
+
+    private static List<Boolean> linesOf(final Diagram diagram) {
+        return diagram.items().stream().filter(Item.Connection.class::isInstance).map(Item.Connection.class::cast)
+                .map(Item.Connection::tracked).toList();
     }
 
     private static void checkEveryOperationAfter(final Station source) {

@@ -9,6 +9,7 @@ import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.diagram.Item.Caption;
 import name.ulbricht.streams.diagram.Item.Element;
 import name.ulbricht.streams.run.Token;
+import name.ulbricht.streams.run.Track;
 
 /// Collects the items of a picture and knows the sizes of texts and elements.
 final class Canvas {
@@ -27,10 +28,21 @@ final class Canvas {
     private static final int HUES = 8;
 
     private final TextMeasure measure;
+    private final Optional<Track> track;
     private final List<Item> items = new ArrayList<>();
 
     Canvas(final TextMeasure measure) {
+        this(measure, Optional.empty());
+    }
+
+    Canvas(final TextMeasure measure, final Optional<Track> track) {
         this.measure = measure;
+        this.track = track;
+    }
+
+    /// Returns the way of the tracked element.
+    Optional<Track> track() {
+        return this.track;
     }
 
     void add(final Item item) {
@@ -80,9 +92,11 @@ final class Canvas {
     Element element(final Token token, final double x, final double y, final Element.Look look,
             final OptionalInt hue, final boolean current, final Optional<Box> start) {
         final var width = elementWidth(token);
-        return new Element(new Box(x, y, width, ELEMENT_HEIGHT),
+        return new Element(new Box(x, y, width, ELEMENT_HEIGHT), OptionalInt.of(token.id()),
                 fit(ValueTexts.shortText(token.value()), TextStyle.STRONG, width - ELEMENT_PADDING + 2),
-                ValueTexts.text(token.value(), 1000), look, hue, current, start);
+                ValueTexts.text(token.value(), 1000), look, hue, current,
+                this.track.map(way -> way.tokens().contains(token.id()) ? Element.Tracking.RELATED
+                        : Element.Tracking.UNRELATED).orElse(Element.Tracking.NONE), start);
     }
 
     /// Returns the color of an element: that of the element of the source it was made from.

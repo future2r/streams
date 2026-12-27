@@ -197,8 +197,8 @@ final class ParallelLayout {
             final var text = Messages.format("diagram.thread", String.valueOf(lane + 1));
             final var width = canvas.width(text, TextStyle.STRONG) + 2 * PADDING;
             final var box = new Box(left, top, width, Canvas.ELEMENT_HEIGHT);
-            canvas.add(new Element(box, text, text, Element.Look.PRESENT, OptionalInt.of(lane), false,
-                    Optional.empty()));
+            canvas.add(new Element(box, OptionalInt.empty(), text, text, Element.Look.PRESENT,
+                    OptionalInt.of(lane), false, Element.Tracking.NONE, Optional.empty()));
             left = box.right() + Canvas.GAP;
         }
         return top + Canvas.ELEMENT_HEIGHT;

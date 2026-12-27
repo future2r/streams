@@ -16,24 +16,40 @@ public sealed interface Item {
     /// @param subtitle its parameters, shortened if they are too long
     /// @param fullText the complete parameters
     /// @param group    the group of the operation
+    /// @param movable  whether it can change places with its neighbors
     /// @param current  whether the current step happens here
     /// @param selected whether it is selected
     /// @param wrong    whether it keeps the pipeline from running
     record Station(Box box, int index, String title, String subtitle, String fullText, Operation.Group group,
-            boolean current, boolean selected, boolean wrong) implements Item {
+            boolean movable, boolean current, boolean selected, boolean wrong) implements Item {
     }
 
     /// An element.
     ///
     /// @param box      its place
+    /// @param id       the id of its token, or empty if it only looks like an element
     /// @param text     the value, shortened if it is too long
     /// @param fullText the complete value
     /// @param look     how it is drawn
     /// @param hue      the number of its color, or empty if it was made from several elements
     /// @param current  whether the current step is about it
+    /// @param tracking what it has to do with the tracked element
     /// @param start    where it comes from in the current step, empty if it does not move
-    record Element(Box box, String text, String fullText, Look look, OptionalInt hue, boolean current,
-            Optional<Box> start) implements Item {
+    record Element(Box box, OptionalInt id, String text, String fullText, Look look, OptionalInt hue, boolean current,
+            Tracking tracking, Optional<Box> start) implements Item {
+
+        /// What an element has to do with the tracked one.
+        public enum Tracking {
+
+            /// No element is tracked.
+            NONE,
+
+            /// It belongs to the tracked element.
+            RELATED,
+
+            /// It has nothing to do with the tracked element.
+            UNRELATED
+        }
 
         /// The ways to draw an element.
         public enum Look {
@@ -95,14 +111,28 @@ public sealed interface Item {
 
     /// A line on which elements move. It may touch other items.
     ///
-    /// @param fromX  the start
-    /// @param fromY  the start
-    /// @param toX    the end
-    /// @param toY    the end
-    /// @param curved whether it is a curve instead of a straight line
-    /// @param arrow  whether it has an arrow at its end
-    record Connection(double fromX, double fromY, double toX, double toY, boolean curved, boolean arrow)
-            implements Item {
+    /// @param fromX   the start
+    /// @param fromY   the start
+    /// @param toX     the end
+    /// @param toY     the end
+    /// @param curved  whether it is a curve instead of a straight line
+    /// @param arrow   whether it has an arrow at its end
+    /// @param tracked whether the tracked element has moved on it
+    record Connection(double fromX, double fromY, double toX, double toY, boolean curved, boolean arrow,
+            boolean tracked) implements Item {
+
+        /// Creates a line without a tracked element.
+        ///
+        /// @param fromX  the start
+        /// @param fromY  the start
+        /// @param toX    the end
+        /// @param toY    the end
+        /// @param curved whether it is a curve instead of a straight line
+        /// @param arrow  whether it has an arrow at its end
+        public Connection(final double fromX, final double fromY, final double toX, final double toY,
+                final boolean curved, final boolean arrow) {
+            this(fromX, fromY, toX, toY, curved, arrow, false);
+        }
 
         @Override
         public Box box() {

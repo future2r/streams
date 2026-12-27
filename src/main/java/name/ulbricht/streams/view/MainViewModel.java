@@ -39,6 +39,7 @@ import name.ulbricht.streams.model.Values;
 import name.ulbricht.streams.run.Recorder;
 import name.ulbricht.streams.run.Recording;
 import name.ulbricht.streams.run.Snapshot;
+import name.ulbricht.streams.run.Track;
 import name.ulbricht.streams.settings.Appearance;
 import name.ulbricht.streams.settings.Settings;
 import name.ulbricht.streams.settings.Speed;
@@ -93,6 +94,8 @@ public final class MainViewModel {
         }
     };
     private final IntegerProperty selected = new SimpleIntegerProperty(this, "selected", NONE);
+    private final ReadOnlyObjectWrapper<Optional<Track>> track =
+            new ReadOnlyObjectWrapper<>(this, "track", Optional.empty());
     private final ReadOnlyBooleanWrapper playing = new ReadOnlyBooleanWrapper(this, "playing");
     private final ReadOnlyIntegerWrapper currentStation = new ReadOnlyIntegerWrapper(this, "currentStation", NONE);
     private final ReadOnlyObjectWrapper<List<String>> code = new ReadOnlyObjectWrapper<>(this, "code", List.of());
@@ -192,6 +195,13 @@ public final class MainViewModel {
     /// @return the property, [#NONE] if none is selected
     public IntegerProperty selectedProperty() {
         return this.selected;
+    }
+
+    /// The way of the tracked element.
+    ///
+    /// @return the property, holding nothing if none is tracked
+    public ReadOnlyObjectProperty<Optional<Track>> trackProperty() {
+        return this.track.getReadOnlyProperty();
     }
 
     /// Whether the steps follow each other by themselves.
@@ -333,6 +343,30 @@ public final class MainViewModel {
         selection().flatMap(index -> Editor.move(getPipeline(), index, distance)).ifPresent(this::change);
     }
 
+    /// Moves a station and selects it.
+    ///
+    /// @param index  the index of the station
+    /// @param target its new index; without effect if it cannot be there
+    public void moveStation(final int index, final int target) {
+        if (index != target) {
+            Editor.move(getPipeline(), index, target - index).ifPresent(this::change);
+        }
+    }
+
+    /// Tracks an element, or stops that if it already is the tracked one.
+    ///
+    /// @param id the id of its token
+    public void track(final int id) {
+        this.track.set(this.track.get().filter(way -> way.token().id() == id).isPresent() ? Optional.empty()
+                : this.run.get().recording().flatMap(recording -> Track.of(recording, id)));
+    }
+
+    /// Selects no station and tracks no element any more.
+    public void clearSelection() {
+        this.selected.set(NONE);
+        this.track.set(Optional.empty());
+    }
+
     /// Changes a parameter of the selected station. Another function starts with its own default argument.
     ///
     /// @param parameter the parameter
@@ -392,6 +426,11 @@ public final class MainViewModel {
     public void stepForward() {
         this.playing.set(false);
         this.step.set(this.step.get() + 1);
+    }
+
+    /// Pauses the playback.
+    public void pause() {
+        this.playing.set(false);
     }
 
     /// Starts or pauses the playback; at the end, it starts again from the beginning.
@@ -506,6 +545,7 @@ public final class MainViewModel {
         this.playing.set(false);
         final var atEnd = this.step.get() > 0 && this.step.get() == this.stepCount.get();
         final var newRun = Run.of(pipeline);
+        this.track.set(Optional.empty());
         if (this.selected.get() >= pipeline.stations().size()) {
             this.selected.set(NONE);
         }

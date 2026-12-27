@@ -186,7 +186,7 @@ final class ChainLayout {
                 drawElements(canvas, i, state, token);
             }
             if (i + 1 < this.places.size()) {
-                drawLine(canvas, i, snapshot, step);
+                drawLine(canvas, i, count, snapshot, step);
             }
         }
     }
@@ -209,9 +209,10 @@ final class ChainLayout {
     private Item.Station station(final Canvas canvas, final Box box, final int index, final String title,
             final String subtitle, final boolean current, final boolean selected) {
         final var textWidth = box.width() - STATION_PADDING / 2;
+        final var operation = this.pipeline.stations().get(index).operation();
         return new Item.Station(box, index, canvas.fit(title, TextStyle.CODE_TITLE, textWidth),
                 canvas.fit(subtitle, TextStyle.BODY, textWidth), subtitle,
-                this.pipeline.stations().get(index).operation().group(), current, selected,
+                operation.group(), !operation.isSource() && !operation.isTerminal(), current, selected,
                 this.analysis.stations().get(index).problem().isPresent());
     }
 
@@ -242,12 +243,13 @@ final class ChainLayout {
         }
     }
 
-    private void drawLine(final Canvas canvas, final int index, final Optional<Snapshot> snapshot,
-            final Optional<Step> step) {
+    private void drawLine(final Canvas canvas, final int index, final int count,
+            final Optional<Snapshot> snapshot, final Optional<Step> step) {
         final var from = this.places.get(index);
         final var to = this.places.get(index + 1);
         final var middle = from.station().centerY();
-        canvas.add(new Item.Connection(from.station().right(), middle, to.station().x(), middle, false, true));
+        canvas.add(new Item.Connection(from.station().right(), middle, to.station().x(), middle, false, true,
+                canvas.track().filter(track -> track.hasPassed(index, count)).isPresent()));
         final var left = from.column().right();
         final var width = to.column().x() - left;
         canvas.centered(typeAfter(index), TextStyle.CODE, left, middle - STATION_HEIGHT / 2 - 4, width, true);

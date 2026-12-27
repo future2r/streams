@@ -73,11 +73,11 @@ public final class Editor {
         return adapt(new Pipeline(stations, pipeline.parallel()));
     }
 
-    /// Exchanges a station with a neighbor. Only intermediate operations can be moved.
+    /// Moves a station; those in between move up. Only intermediate operations can be moved.
     ///
     /// @param pipeline the pipeline
     /// @param index    the index of the station
-    /// @param distance 1 to move it to the end, -1 to the beginning
+    /// @param distance the number of places: positive to move it towards the end, negative towards the beginning
     /// @return the changed pipeline, or empty if the station cannot be moved
     public static Optional<Change> move(final Pipeline pipeline, final int index, final int distance) {
         final var target = index + distance;

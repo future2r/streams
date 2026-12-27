@@ -8,7 +8,11 @@ import java.util.Locale;
 
 import javafx.application.ColorScheme;
 import javafx.css.PseudoClass;
+import javafx.event.Event;
+import javafx.event.EventType;
 import javafx.fxml.FXMLLoader;
+import javafx.geometry.Point2D;
+import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -21,6 +25,8 @@ import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
@@ -258,6 +264,77 @@ class MainViewTest {
         assertFalse(explanation.getParent().getParent().isVisible());
     }
 
+    @Test
+    void theMouseMovesAStation() throws Exception {
+        final var window = Window.open();
+        final var viewModel = window.viewModel();
+        final var view = window.<DiagramView>control("diagramView");
+        Fx.run(() -> {
+            window.layout();
+            final var stations = view.lookupAll(".station").stream().toList();
+            final var from = centerOf(stations.get(1));
+            final var to = centerOf(stations.get(2)).add(10, 5);
+            send(stations.get(1), MouseEvent.MOUSE_PRESSED, from, true);
+            send(stations.get(1), MouseEvent.MOUSE_DRAGGED, to, false);
+            assertEquals(1, view.lookupAll(".drop-mark").size());
+            send(stations.get(1), MouseEvent.MOUSE_RELEASED, to, false);
+        });
+
+        assertEquals(Operation.MAP, viewModel.getPipeline().stations().get(1).operation());
+        assertEquals(Operation.FILTER, viewModel.getPipeline().stations().get(2).operation());
+        assertEquals(2, viewModel.selectedProperty().get());
+        assertTrue(view.lookupAll(".drop-mark").isEmpty());
+    }
+
+    @Test
+    void thePictureStaysInItsPlaceWhileAStationMoves() throws Exception {
+        final var window = Window.open();
+        final var view = window.<DiagramView>control("diagramView");
+        Fx.run(() -> {
+            window.layout();
+            final var stations = view.lookupAll(".station").stream().toList();
+            final var place = centerOf(stations.getFirst());
+            final var from = centerOf(stations.get(1));
+            send(stations.get(1), MouseEvent.MOUSE_PRESSED, from, true);
+            for (final var distance : List.of(new Point2D(-900, -300), new Point2D(1500, 900))) {
+                send(stations.get(1), MouseEvent.MOUSE_DRAGGED, from.add(distance), false);
+                window.layout();
+                assertEquals(place, centerOf(stations.getFirst()));
+            }
+        });
+    }
+
+    @Test
+    void aClickTracksAnElement() throws Exception {
+        final var window = Window.open();
+        final var view = window.<DiagramView>control("diagramView");
+        final var pane = window.<PropertiesPane>control("propertiesPane");
+        Fx.run(() -> {
+            window.layout();
+            final var element = view.lookupAll(".element").iterator().next();
+            send(element, MouseEvent.MOUSE_CLICKED, centerOf(element), true);
+        });
+        assertTrue(window.viewModel().trackProperty().get().isPresent());
+        assertEquals(1, view.lookupAll(".element").stream().filter(element ->
+                element.getPseudoClassStates().contains(PseudoClass.getPseudoClass("tracked"))).count());
+        assertTrue(pane.lookup(".element-track").isVisible());
+
+        Fx.run(window.viewModel()::clearSelection);
+        assertFalse(pane.lookup(".element-track").isVisible());
+    }
+
+    private static Point2D centerOf(final Node node) {
+        final var bounds = node.localToScene(node.getLayoutBounds());
+        return new Point2D(bounds.getCenterX(), bounds.getCenterY());
+    }
+
+    private static void send(final Node node, final EventType<MouseEvent> type, final Point2D place,
+            final boolean still) {
+        Event.fireEvent(node, new MouseEvent(type, place.getX(), place.getY(), place.getX(), place.getY(),
+                MouseButton.PRIMARY, 1, false, false, false, false, type != MouseEvent.MOUSE_RELEASED, false, false,
+                true, false, still, null));
+    }
+
     /// Renders the examples: `mvnw test -Dtest=MainViewTest -Dscreenshots=target/screenshots`.
     @Test
     @EnabledIfSystemProperty(named = "screenshots", matches = ".+")
@@ -287,6 +364,10 @@ class MainViewTest {
             viewModel.files().openExample(example);
             viewModel.selectedProperty().set(dark ? MainViewModel.NONE : 1);
             viewModel.stepProperty().set(viewModel.stepCountProperty().get() * 3 / 5);
+            if (dark) {
+                viewModel.runProperty().get().recording().orElseThrow().source().stream().findFirst()
+                        .ifPresent(token -> viewModel.track(token.id()));
+            }
             window.layout();
             return window.scene().snapshot(null);
         });

@@ -9,6 +9,10 @@
 
 <fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
     styleClass="properties">
+    <VBox fx:id="trackBox" styleClass="field, element-track" managed="${trackBox.visible}">
+        <Label fx:id="trackTitleLabel" styleClass="heading" wrapText="true" />
+        <VBox fx:id="trackLinesBox" styleClass="field" />
+    </VBox>
     <StackPane alignment="TOP_LEFT">
         <VBox fx:id="hintBox" styleClass="properties-content">
             <VBox fx:id="exampleBox" managed="${exampleBox.visible}">

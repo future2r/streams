@@ -7,6 +7,7 @@ import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.run.Recording;
 import name.ulbricht.streams.run.Snapshot;
+import name.ulbricht.streams.run.Track;
 
 /// Calculates the pictures of a pipeline. The stations keep their places during all steps, because the space for
 /// everything that ever appears is reserved from the beginning.
@@ -32,13 +33,23 @@ public final class DiagramLayout {
                 .map(run -> new ParallelLayout(run, new Canvas(measure)));
     }
 
+    /// Calculates a picture without a tracked element.
+    ///
+    /// @param step     the number of steps that have been done
+    /// @param selected the index of the selected station
+    /// @return the picture
+    public Diagram at(final int step, final OptionalInt selected) {
+        return at(step, selected, Optional.empty());
+    }
+
     /// Calculates a picture.
     ///
     /// @param step     the number of steps that have been done
     /// @param selected the index of the selected station; if something can be shown about what happens in it, it is
+    /// @param track    the way of the tracked element, if there is one
     /// @return the picture
-    public Diagram at(final int step, final OptionalInt selected) {
-        final var canvas = new Canvas(this.measure);
+    public Diagram at(final int step, final OptionalInt selected, final Optional<Track> track) {
+        final var canvas = new Canvas(this.measure, track);
         final var snapshot = this.recording.map(run -> Snapshot.of(run, step));
         this.chain.draw(canvas, step, snapshot, selected);
         if (this.recording.isPresent()) {

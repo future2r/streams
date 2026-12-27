@@ -22,16 +22,25 @@ import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import name.ulbricht.streams.Messages;
+import name.ulbricht.streams.diagram.TrackTexts;
 import name.ulbricht.streams.model.Characteristic;
 import name.ulbricht.streams.model.Parameter;
+import name.ulbricht.streams.run.Track;
 
 /// Shows the selected station and lets the user change its parameters; without one, it explains the
-/// example. The fields are made for the station; everything else is in the FXML file.
+/// example. Above that is the way of the tracked element. The fields are made for the station; everything else is in
+/// the FXML file.
 public final class PropertiesPane extends VBox {
 
     private static final PseudoClass WRONG = PseudoClass.getPseudoClass("wrong");
     private static final PseudoClass LOST = PseudoClass.getPseudoClass("lost");
 
+    @FXML
+    private VBox trackBox;
+    @FXML
+    private Label trackTitleLabel;
+    @FXML
+    private VBox trackLinesBox;
     @FXML
     private VBox hintBox;
     @FXML
@@ -87,6 +96,18 @@ public final class PropertiesPane extends VBox {
         this.exampleLabel.textProperty().bind(newViewModel.files().explanationProperty());
         this.exampleBox.visibleProperty().bind(this.exampleLabel.textProperty().isNotEmpty());
         newViewModel.detailsProperty().subscribe(this::show);
+        newViewModel.trackProperty().subscribe(this::showTrack);
+    }
+
+    private void showTrack(final Optional<Track> track) {
+        this.trackBox.setVisible(track.isPresent());
+        this.trackTitleLabel.setText(track.map(TrackTexts::title).orElse(""));
+        this.trackLinesBox.getChildren().setAll(track.map(way ->
+                TrackTexts.lines(this.viewModel.getPipeline(), way)).orElse(List.of()).stream().map(line -> {
+                    final var label = new Label(line);
+                    label.setWrapText(true);
+                    return label;
+                }).toList());
     }
 
     @FXML
