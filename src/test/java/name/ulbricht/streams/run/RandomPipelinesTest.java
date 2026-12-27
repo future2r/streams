@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
-import java.util.function.BinaryOperator;
 import java.util.stream.BaseStream;
 import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
@@ -96,19 +94,23 @@ class RandomPipelinesTest {
             }
             final var snapshot = Snapshot.of(recording, recording.steps().size() - 1);
             for (var station = 0; station < pipeline.stations().size(); station++) {
-                final var state = snapshot.stations().get(station);
-                final var message = JavaCode.of(pipeline) + "\nstation " + station + " " + state;
-                assertEquals(List.of(), state.leaving(), message);
-                if (station > 0) {
-                    assertEquals(snapshot.stations().get(station - 1).passed(), state.received(), message);
-                }
-                final var operation = pipeline.stations().get(station).operation();
-                if (station > 0 && !operation.isTransforming() && !operation.isTerminal()) {
-                    assertEquals(state.received(), state.passed() + state.held().size() + state.dropped().size(),
-                            message);
-                }
+                checkThatNothingIsLost(pipeline, snapshot, station);
             }
             assertEquals(recording.result(), Snapshot.of(recording, recording.steps().size()).result());
+        }
+    }
+
+    private static void checkThatNothingIsLost(final Pipeline pipeline, final Snapshot snapshot, final int station) {
+        final var state = snapshot.stations().get(station);
+        final var message = JavaCode.of(pipeline) + "\nstation " + station + " " + state;
+        assertEquals(List.of(), state.leaving(), message);
+        if (station == 0) {
+            return;
+        }
+        assertEquals(snapshot.stations().get(station - 1).passed(), state.received(), message);
+        final var operation = pipeline.stations().get(station).operation();
+        if (!operation.isTransforming() && !operation.isTerminal()) {
+            assertEquals(state.received(), state.passed() + state.held().size() + state.dropped().size(), message);
         }
     }
 
@@ -165,29 +167,26 @@ class RandomPipelinesTest {
     }
 
     private static BaseStream<?, ?> appendAny(final Stream<Object> stream, final Station station) {
-        return station.operation() != Operation.MAP_TO_INT ? append(stream, station) : stream.mapToInt(value ->
-                (Integer) station.function().orElseThrow().mapper(station.argument()).apply(value));
+        return station.operation() == Operation.MAP_TO_INT
+                ? stream.mapToInt(value -> (Integer) station.mapper().apply(value)) : append(stream, station);
     }
 
     private static BaseStream<?, ?> append(final IntStream stream, final Station station) {
-        final var function = station.function();
-        final var argument = station.argument();
         return switch (station.operation()) {
-            case FILTER -> stream.filter(function.orElseThrow().predicate(argument)::test);
-            case MAP -> stream.map(value -> (Integer) function.orElseThrow().mapper(argument).apply(value));
-            case MAP_TO_OBJ -> stream.mapToObj(value -> function.orElseThrow().mapper(argument).apply(value));
+            case FILTER -> stream.filter(station.predicate()::test);
+            case MAP -> stream.map(value -> (Integer) station.mapper().apply(value));
+            case MAP_TO_OBJ -> stream.mapToObj(station.mapper()::apply);
             case BOXED -> stream.boxed();
-            case FLAT_MAP -> stream.flatMap(value -> function.orElseThrow().flattener(argument).apply(value)
-                    .mapToInt(Integer.class::cast));
-            case MAP_MULTI -> stream.mapMulti((value, sink) -> function.orElseThrow().flattener(argument).apply(value)
+            case FLAT_MAP -> stream.flatMap(value -> station.flattener().apply(value).mapToInt(Integer.class::cast));
+            case MAP_MULTI -> stream.mapMulti((value, sink) -> station.flattener().apply(value)
                     .forEach(element -> sink.accept((Integer) element)));
             case PEEK -> stream;
             case SORTED -> stream.sorted();
             case DISTINCT -> stream.distinct();
             case LIMIT -> stream.limit(station.number(Parameter.COUNT));
             case SKIP -> stream.skip(station.number(Parameter.COUNT));
-            case TAKE_WHILE -> stream.takeWhile(function.orElseThrow().predicate(argument)::test);
-            case DROP_WHILE -> stream.dropWhile(function.orElseThrow().predicate(argument)::test);
+            case TAKE_WHILE -> stream.takeWhile(station.predicate()::test);
+            case DROP_WHILE -> stream.dropWhile(station.predicate()::test);
             default -> throw new IllegalArgumentException(station.toString());
         };
     }
@@ -199,7 +198,7 @@ class RandomPipelinesTest {
             case PERSONS -> Stream.of(Person.SAMPLES.toArray());
             // the natural order must stay known
             case RANGE -> object(IntStream.range(1, 11).boxed());
-            case ITERATE -> Stream.iterate(1, source.function().orElseThrow().mapper(source.argument())::apply);
+            case ITERATE -> Stream.iterate(1, source.mapper()::apply);
             case TEXT_FILE -> object(SampleFiles.TEXT.lines());
             case BINARY_FILE -> {
                 final var bytes = SampleFiles.binary();
@@ -218,33 +217,32 @@ class RandomPipelinesTest {
     }
 
     private static Stream<Object> append(final Stream<Object> stream, final Station station) {
-        final var function = station.function();
-        final var argument = station.argument();
         return switch (station.operation()) {
-            case FILTER -> stream.filter(function.orElseThrow().predicate(argument));
-            case MAP -> stream.map(function.orElseThrow().mapper(argument));
-            case FLAT_MAP -> stream.flatMap(function.orElseThrow().flattener(argument));
-            case MAP_MULTI -> stream.mapMulti((value, sink) ->
-                    function.orElseThrow().flattener(argument).apply(value).forEach(sink));
+            case FILTER -> stream.filter(station.predicate());
+            case MAP -> stream.map(station.mapper());
+            case FLAT_MAP -> stream.flatMap(station.flattener());
+            case MAP_MULTI -> stream.mapMulti((value, sink) -> station.flattener().apply(value).forEach(sink));
             case PEEK -> stream;
             case SORTED -> station.isNaturalOrder() ? stream.sorted()
                     : stream.sorted(Terminals.comparator(station));
             case DISTINCT -> stream.distinct();
             case LIMIT -> stream.limit(station.number(Parameter.COUNT));
             case SKIP -> stream.skip(station.number(Parameter.COUNT));
-            case TAKE_WHILE -> stream.takeWhile(function.orElseThrow().predicate(argument));
-            case DROP_WHILE -> stream.dropWhile(function.orElseThrow().predicate(argument));
+            case TAKE_WHILE -> stream.takeWhile(station.predicate());
+            case DROP_WHILE -> stream.dropWhile(station.predicate());
             case WINDOW_FIXED -> object(stream.gather(Gatherers.windowFixed(station.number(Parameter.SIZE))));
             case WINDOW_SLIDING -> object(stream.gather(Gatherers.windowSliding(station.number(Parameter.SIZE))));
-            case SCAN -> stream.gather(Gatherers.scan(function.orElseThrow()::identity, operator(station)));
-            case FOLD -> stream.gather(Gatherers.fold(function.orElseThrow()::identity, operator(station)));
+            case SCAN -> {
+                final var function = station.function().orElseThrow();
+                yield stream.gather(Gatherers.scan(function::identity, function.operator()));
+            }
+            case FOLD -> {
+                final var function = station.function().orElseThrow();
+                yield stream.gather(Gatherers.fold(function::identity, function.operator()));
+            }
             case MAP_CONCURRENT -> stream.gather(Gatherers.mapConcurrent(station.number(Parameter.SIZE),
-                    function.orElseThrow().mapper(argument)));
+                    station.mapper()));
             default -> throw new IllegalArgumentException(station.toString());
         };
-    }
-
-    private static BinaryOperator<Object> operator(final Station station) {
-        return Optional.of(station).flatMap(Station::function).orElseThrow().operator();
     }
 }

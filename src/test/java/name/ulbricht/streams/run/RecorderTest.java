@@ -8,6 +8,8 @@ import java.util.OptionalInt;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
@@ -19,6 +21,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/// Records small pipelines. Many tests compare all steps in a short notation, for example `E0:7 D1:7 R2`:
+///
+/// - the first letter of the [Step.Kind]: **E**mit, **D**rop, **H**old, **C**onsume, **R**esult
+/// - the index of the station where the step happens
+/// - after the colon, the value of the element, if the step has one
+///
+/// The example reads: station 0 passes on the 7, station 1 drops it, and station 2 returns the result.
 class RecorderTest {
 
     private static final Station NUMBERS = new Station(Operation.NUMBERS);
@@ -93,14 +102,17 @@ class RecorderTest {
     }
 
     @Test
-    void longSourcesAreCut() {
+    void anEndlessSourceIsCut() {
         final var endless = record(new Station(Operation.ITERATE), new Station(Operation.COUNT));
         assertTrue(endless.truncated());
         assertEquals(Optional.of(200L), endless.result());
 
         final var exact = record(new Station(Operation.ITERATE), limit(200), TO_LIST);
         assertFalse(exact.truncated());
+    }
 
+    @Test
+    void aLongRangeIsCut() {
         final var range = new Station(Operation.RANGE).with(Parameter.FROM, "0");
         final var huge = record(range.with(Parameter.TO, "2147483647"), TO_LIST);
         assertTrue(huge.truncated());
@@ -138,20 +150,18 @@ class RecorderTest {
         assertEquals("E0:1 D1:1 E0:2 E1:2 C2:2 R2", steps(unknown));
     }
 
-    @Test
-    void elementsThatAreNotPassedOnAreDropped() {
-        assertEquals("E0:3 E1:3 C2:3 E0:3 D1:3 E0:1 E1:1 C2:1 R2",
-                steps(record(numbers("3, 3, 1"), new Station(Operation.DISTINCT), TO_LIST)));
-        assertEquals("E0:1 D1:1 E0:2 D1:2 E0:3 E1:3 C2:3 R2",
-                steps(record(numbers("1, 2, 3"), new Station(Operation.SKIP), TO_LIST)));
-        assertEquals("E0:1 E1:1 C2:1 E0:9 D1:9 R2",
-                steps(record(numbers("1, 9, 2"), new Station(Operation.TAKE_WHILE), TO_LIST)));
-        assertEquals("E0:1 D1:1 E0:9 E1:9 C2:9 E0:2 E1:2 C2:2 R2",
-                steps(record(numbers("1, 9, 2"), new Station(Operation.DROP_WHILE), TO_LIST)));
-        assertEquals("E0:0 D1:0 E0:2 E1:1 C2:1 E1:2 C2:2 R2",
-                steps(record(numbers("0, 2"), new Station(Operation.FLAT_MAP), TO_LIST)));
-        assertEquals("E0:0 D1:0 E0:2 E1:1 C2:1 E1:2 C2:2 R2",
-                steps(record(numbers("0, 2"), new Station(Operation.MAP_MULTI), TO_LIST)));
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            DISTINCT   | 3, 3, 1 | E0:3 E1:3 C2:3 E0:3 D1:3 E0:1 E1:1 C2:1 R2
+            SKIP       | 1, 2, 3 | E0:1 D1:1 E0:2 D1:2 E0:3 E1:3 C2:3 R2
+            TAKE_WHILE | 1, 9, 2 | E0:1 E1:1 C2:1 E0:9 D1:9 R2
+            DROP_WHILE | 1, 9, 2 | E0:1 D1:1 E0:9 E1:9 C2:9 E0:2 E1:2 C2:2 R2
+            FLAT_MAP   | 0, 2    | E0:0 D1:0 E0:2 E1:1 C2:1 E1:2 C2:2 R2
+            MAP_MULTI  | 0, 2    | E0:0 D1:0 E0:2 E1:1 C2:1 E1:2 C2:2 R2
+            """)
+    void elementsThatAreNotPassedOnAreDropped(final Operation operation, final String numbers,
+            final String expected) {
+        assertEquals(expected, steps(record(numbers(numbers), new Station(operation), TO_LIST)));
     }
 
     @Test
@@ -243,8 +253,8 @@ class RecorderTest {
 
     @Test
     void aFailedRunTellsWhy() {
-        final var recording = record(numbers("1, 2, 1, 3"), new Station(Operation.TO_MAP)
-                .with(Parameter.FUNCTION, "square"));
+        final var toMap = new Station(Operation.TO_MAP).with(Parameter.FUNCTION, "square");
+        final var recording = record(numbers("1, 2, 1, 3"), toMap);
 
         assertEquals(Recording.Ending.FAILED, recording.ending());
         assertTrue(recording.failure().orElseThrow().startsWith("Duplicate key 1"));
@@ -255,9 +265,8 @@ class RecorderTest {
 
     @Test
     void aParallelStreamSplitsItsSourceAndCombinesTheResults() {
-        final var recording = Recorder.record(new Pipeline(List.of(new Station(Operation.RANGE)
-                .with(Parameter.TO, "17"), new Station(Operation.FILTER), new Station(Operation.MAP),
-                new Station(Operation.REDUCE)), true));
+        final var recording = recordParallel(new Station(Operation.RANGE).with(Parameter.TO, "17"),
+                new Station(Operation.FILTER), new Station(Operation.MAP), new Station(Operation.REDUCE));
 
         assertEquals(Optional.of(816), recording.result());
         final var splits = recording.steps().stream().filter(step -> step.kind() == Step.Kind.SPLIT).count();
@@ -277,12 +286,12 @@ class RecorderTest {
 
     @Test
     void aParallelRunCanFailOrBeStopped() {
-        final var failed = Recorder.record(new Pipeline(List.of(numbers("1, 1"), new Station(Operation.TO_MAP)
-                .with(Parameter.FUNCTION, "square")), true));
+        final var toMap = new Station(Operation.TO_MAP).with(Parameter.FUNCTION, "square");
+        final var failed = recordParallel(numbers("1, 1"), toMap);
         assertTrue(failed.failure().orElseThrow().startsWith("Duplicate key 1"));
 
-        final var stopped = Recorder.record(new Pipeline(List.of(numbers("2000000000, 2000000000"),
-                new Station(Operation.FLAT_MAP), new Station(Operation.COUNT)), true));
+        final var stopped = recordParallel(numbers("2000000000, 2000000000"), new Station(Operation.FLAT_MAP),
+                new Station(Operation.COUNT));
         assertEquals(Recording.Ending.STOPPED, stopped.ending());
     }
 
@@ -293,6 +302,10 @@ class RecorderTest {
 
     private static Recording record(final Station... stations) {
         return Recorder.record(new Pipeline(stations));
+    }
+
+    private static Recording recordParallel(final Station... stations) {
+        return Recorder.record(new Pipeline(List.of(stations), true));
     }
 
     private static Station numbers(final String values) {
@@ -307,7 +320,7 @@ class RecorderTest {
         return new Station(Operation.LIMIT).with(Parameter.COUNT, String.valueOf(count));
     }
 
-    /// Writes the steps briefly: the first letter of the kind, the station and the value.
+    /// Writes the steps in the notation that is explained at this class.
     private static String steps(final Recording recording) {
         return recording.steps().stream().map(step -> step.kind().name().charAt(0) + "" + step.station()
                 + step.token().map(token -> ":" + token.value()).orElse("")).collect(Collectors.joining(" "));

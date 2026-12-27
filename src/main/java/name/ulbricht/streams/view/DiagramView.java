@@ -92,8 +92,7 @@ public final class DiagramView extends ScrollPane {
         final var background = new StackPane(new Group(this.picture));
         background.getStyleClass().add("diagram-background");
         background.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-            // moving the picture with the mouse is no click
-            if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress()) {
+            if (isClick(event)) {
                 this.viewModel.clearSelection();
             }
         });
@@ -159,9 +158,12 @@ public final class DiagramView extends ScrollPane {
     }
 
     private static Item withoutSelection(final Item item) {
-        return !(item instanceof final Item.Station station) ? item : new Item.Station(station.box(), station.index(),
-                station.title(), station.subtitle(), station.fullText(), station.group(), station.movable(),
-                station.current(), false, station.wrong());
+        return item instanceof final Item.Station station ? station.withoutSelection() : item;
+    }
+
+    /// Tells whether the user clicked without moving the picture or a station.
+    private static boolean isClick(final MouseEvent event) {
+        return event.getButton() == MouseButton.PRIMARY && event.isStillSincePress();
     }
 
     /// Returns what is shown.
@@ -267,7 +269,7 @@ public final class DiagramView extends ScrollPane {
             Tooltip.install(box, tooltip(station.fullText()));
         }
         box.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-            if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress()) {
+            if (isClick(event)) {
                 this.viewModel.selectedProperty().set(station.index());
                 event.consume();
             }
@@ -342,7 +344,7 @@ public final class DiagramView extends ScrollPane {
         element.id().ifPresent(id -> {
             label.getStyleClass().add("trackable");
             label.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-                if (event.getButton() == MouseButton.PRIMARY && event.isStillSincePress()) {
+                if (isClick(event)) {
                     this.viewModel.track(id);
                     event.consume();
                 }

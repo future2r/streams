@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import name.ulbricht.streams.Messages;
@@ -81,8 +82,7 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
         final var input = operation.isSource() ? Optional.of(ValueType.INTEGER) : finding.input();
         final var fields = new ArrayList<Field>();
         for (final var parameter : station.parameters().keySet()) {
-            if (parameter == Parameter.ARGUMENT
-                    && station.function().filter(block -> block.argument() != Argument.NONE).isEmpty()) {
+            if (parameter == Parameter.ARGUMENT && !needsArgument(station)) {
                 continue;
             }
             final var options = options(station, parameter, input);
@@ -95,6 +95,10 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
                         operation.javaName())),
                 finding.output().map(_ -> finding.characteristics()), lost(pipeline, analysis, index),
                 types(pipeline, analysis, index));
+    }
+
+    private static boolean needsArgument(final Station station) {
+        return station.function().filter(block -> block.argument() != Argument.NONE).isPresent();
     }
 
     private static Field.Kind kind(final Parameter parameter, final List<Option> options) {
@@ -121,26 +125,26 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
         return Messages.format("parameter.function." + operation.functionKind().orElseThrow().name());
     }
 
+    /// Returns the values to choose from: those that fit the elements, and the current one even if it does not.
     private static List<Option> options(final Station station, final Parameter parameter,
             final Optional<ValueType> input) {
+        final var current = station.get(parameter);
         return switch (parameter) {
             case FUNCTION -> Blocks.all().stream()
                     .filter(block -> block.kind() == station.operation().functionKind().orElseThrow())
-                    .filter(block -> input.isEmpty() || block.id().equals(station.get(parameter))
-                            || Analysis.accepts(station.operation(), block, input.get()))
+                    .filter(block -> block.id().equals(current)
+                            || fits(input, type -> Analysis.accepts(station.operation(), block, type)))
                     .map(block -> option(block, station.operation().isComparing())).toList();
             case VALUE_FUNCTION -> Blocks.all().stream()
                     .filter(block -> block.kind() == Block.Kind.MAPPER && block.argument() == Argument.NONE)
-                    .filter(block -> input.isEmpty() || block.id().equals(station.get(parameter))
-                            || block.accepts(input.get()))
+                    .filter(block -> block.id().equals(current) || fits(input, block::accepts))
                     .map(block -> option(block, false)).toList();
             case DOWNSTREAM_FUNCTION -> Blocks.all().stream().filter(Block::isDownstreamFunction)
-                    .filter(block -> input.isEmpty() || block.id().equals(station.get(parameter))
-                            || block.accepts(input.get()))
+                    .filter(block -> block.id().equals(current) || fits(input, block::accepts))
                     .map(StationDetails::downstreamOption).toList();
             case DOWNSTREAM, SECOND_DOWNSTREAM -> Arrays.stream(Downstream.values())
-                    .filter(downstream -> input.isEmpty() || downstream.id().equals(station.get(parameter))
-                            || downstream.accepts(station.downstreamInput(input.get())))
+                    .filter(downstream -> downstream.id().equals(current)
+                            || fits(input, type -> downstream.accepts(station.downstreamInput(type))))
                     .map(downstream -> new Option(downstream.id(), Messages.format("downstream." + downstream.id())))
                     .toList();
             case DESCENDING -> Stream.of(new Option("false", Messages.format("order.ascending")),
@@ -153,6 +157,11 @@ public record StationDetails(Operation operation, List<Field> fields, Optional<S
                             .map(species -> new Option(species.name(), StationTexts.species(species))).toList();
             default -> List.of();
         };
+    }
+
+    /// Tells whether something accepts the elements. As long as their type is unknown, everything does.
+    private static boolean fits(final Optional<ValueType> input, final Predicate<ValueType> accepts) {
+        return input.isEmpty() || accepts.test(input.get());
     }
 
     private static Option option(final Block block, final boolean comparing) {

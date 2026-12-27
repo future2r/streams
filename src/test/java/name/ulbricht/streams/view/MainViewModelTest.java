@@ -119,7 +119,7 @@ class MainViewModelTest {
     }
 
     @Test
-    void editsTheSelectedStation() {
+    void addsAndMovesTheSelectedStation() {
         this.viewModel.setPipeline(NUMBERS);
         this.viewModel.selectedProperty().set(1);
         this.viewModel.add(Operation.LIMIT);
@@ -130,6 +130,14 @@ class MainViewModelTest {
         assertEquals(Operation.LIMIT, this.viewModel.getPipeline().stations().get(1).operation());
         assertFalse(this.viewModel.movableBackProperty().get());
         assertTrue(this.viewModel.movableForwardProperty().get());
+    }
+
+    @Test
+    void removesTheSelectedStationUntilNoneIsLeft() {
+        this.viewModel.setPipeline(NUMBERS);
+        this.viewModel.selectedProperty().set(0);
+        this.viewModel.add(Operation.LIMIT);
+        assertEquals(1, this.viewModel.selectedProperty().get());
 
         this.viewModel.removeSelected();
         assertEquals(NUMBERS, this.viewModel.getPipeline());

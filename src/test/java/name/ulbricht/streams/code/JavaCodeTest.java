@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.spi.ToolProvider;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -140,15 +141,21 @@ class JavaCodeTest {
 
         try (var loader = new URLClassLoader(new URL[] {folder.toUri().toURL()})) {
             for (final var program : pipelines.entrySet()) {
-                final var recording = Recorder.record(program.getValue());
-                final var expected = recording.ending() == Recording.Ending.FAILED ? recording.failure().orElseThrow()
-                        : recording.result().map(result -> result + "\n").orElseGet(() -> recording.source().stream()
-                                .map(token -> token.value() + "\n").collect(Collectors.joining()));
+                final var expected = expectedOutput(Recorder.record(program.getValue()));
                 // the order in a map or set of persons is different in every run
                 assertEquals(sorted(expected), sorted(run(loader.loadClass(program.getKey()))),
                         () -> JavaCode.of(program.getValue()).toString());
             }
         }
+    }
+
+    private static String expectedOutput(final Recording recording) {
+        if (recording.ending() == Recording.Ending.FAILED) {
+            return recording.failure().orElseThrow();
+        }
+        // without a result, the program prints the elements
+        return recording.result().map(result -> result + "\n").orElseGet(() -> recording.source().stream()
+                .map(token -> token.value() + "\n").collect(Collectors.joining()));
     }
 
     private static String sorted(final String text) {
@@ -157,7 +164,6 @@ class JavaCodeTest {
 
     private static List<Pipeline> allPipelines() {
         final var pipelines = new ArrayList<Pipeline>();
-        final var toList = new Station(Operation.TO_LIST);
         for (final var operation : Operation.values()) {
             // it prints the elements in between, which the recording shows in its own way
             if (operation == Operation.PEEK) {
@@ -165,37 +171,44 @@ class JavaCodeTest {
             }
             for (final var station : variants(operation)) {
                 if (operation.isSource()) {
-                    pipelines.add(new Pipeline(station, new Station(Operation.LIMIT), toList));
-                    if (operation != Operation.ITERATE) {
-                        pipelines.add(new Pipeline(station, new Station(Operation.FOR_EACH)));
-                    }
-                    continue;
+                    pipelines.addAll(pipelinesFrom(station));
+                } else {
+                    SOURCES.values().forEach(source -> pipelines.addAll(pipelinesWith(source, station)));
                 }
-                SOURCES.forEach((type, source) -> {
-                    final var stations = new ArrayList<>(source);
-                    stations.add(station);
-                    if (Analysis.of(new Pipeline(stations, false)).isRunnable()) {
-                        if (!operation.isTerminal()) {
-                            final var output = Analysis.of(new Pipeline(stations, false)).stations().getLast().output();
-                            if (output.equals(Optional.of(ValueType.INT))) {
-                                stations.add(new Station(Operation.BOXED));
-                            }
-                            stations.add(toList);
-                        }
-                        if (operation != Operation.FOR_EACH || source.size() == 1) {
-                            pipelines.add(new Pipeline(stations, false));
-                        }
-                        if (operation == Operation.MAP) {
-                            pipelines.add(new Pipeline(stations, true));
-                        }
-                    }
-                });
             }
         }
         assertTrue(pipelines.size() > 100);
         return pipelines;
     }
 
+    private static List<Pipeline> pipelinesFrom(final Station source) {
+        final var limited = new Pipeline(source, new Station(Operation.LIMIT), new Station(Operation.TO_LIST));
+        // an endless source needs the limit
+        return source.operation() == Operation.ITERATE ? List.of(limited)
+                : List.of(limited, new Pipeline(source, new Station(Operation.FOR_EACH)));
+    }
+
+    /// Returns the pipelines that show a station behind the stations of a source, none if it does not fit.
+    private static List<Pipeline> pipelinesWith(final List<Station> source, final Station station) {
+        final var stations = new ArrayList<>(source);
+        stations.add(station);
+        final var analysis = Analysis.of(new Pipeline(stations, false));
+        final var operation = station.operation();
+        // the expected output of forEach are the elements of the source, so nothing may change them
+        if (!analysis.isRunnable() || operation == Operation.FOR_EACH && source.size() > 1) {
+            return List.of();
+        }
+        if (!operation.isTerminal()) {
+            if (analysis.stations().getLast().output().equals(Optional.of(ValueType.INT))) {
+                stations.add(new Station(Operation.BOXED));
+            }
+            stations.add(new Station(Operation.TO_LIST));
+        }
+        final var sequential = new Pipeline(stations, false);
+        return operation == Operation.MAP ? List.of(sequential, new Pipeline(stations, true)) : List.of(sequential);
+    }
+
+    /// Returns a station with every function, order and collector there is for its operation.
     private static List<Station> variants(final Operation operation) {
         final var station = new Station(operation);
         final var variants = operation.functionKind().map(kind -> Blocks.all().stream()
@@ -211,19 +224,23 @@ class JavaCodeTest {
         for (final var parameter : List.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)) {
             if (station.parameters().containsKey(parameter)) {
                 for (final var downstream : Downstream.values()) {
-                    all.add(station.with(parameter, downstream.id()));
+                    final var collecting = station.with(parameter, downstream.id());
+                    all.add(collecting);
                     if (operation != Operation.TEEING) {
-                        for (final var mapper : List.of("identity", "length", "personAge", "petName", "size",
-                                "even", "notBlank", "hasPets", "upTo", "words", "pets", "elements")) {
-                            all.add(station.with(Parameter.FUNCTION, station.get(Parameter.FUNCTION).equals("even")
-                                    ? "hasPets" : "identity").with(parameter, downstream.id())
-                                    .with(Parameter.DOWNSTREAM_FUNCTION, mapper));
-                        }
+                        all.addAll(downstreamVariants(collecting));
                     }
                 }
             }
         }
         return all;
+    }
+
+    /// Returns a grouping station with functions of every kind and type inside the groups.
+    private static List<Station> downstreamVariants(final Station station) {
+        final var function = station.get(Parameter.FUNCTION).equals("even") ? "hasPets" : "identity";
+        return Stream.of("identity", "length", "personAge", "petName", "size", "even", "notBlank", "hasPets", "upTo",
+                "words", "pets", "elements").map(inside -> station.with(Parameter.FUNCTION, function)
+                        .with(Parameter.DOWNSTREAM_FUNCTION, inside)).toList();
     }
 
     private static Station function(final Operation operation, final String id) {

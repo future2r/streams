@@ -27,7 +27,6 @@ import javafx.scene.shape.CubicCurve;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Polygon;
 import javafx.scene.shape.Shape;
-import javafx.scene.shape.StrokeType;
 import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
@@ -122,8 +121,11 @@ final class SvgWriter {
         }
         final var width = stroke.getWidths().getTop();
         // SVG draws the stroke on the edge of the rectangle
-        final var inset = style.getType() == StrokeType.INSIDE ? width / 2
-                : style.getType() == StrokeType.OUTSIDE ? -width / 2 : 0;
+        final var inset = switch (style.getType()) {
+            case INSIDE -> width / 2;
+            case OUTSIDE -> -width / 2;
+            case CENTERED -> 0;
+        };
         startRectangle(region, stroke.getInsets(), inset, stroke.getRadii());
         this.xml.writeAttribute("fill", "none");
         stroke(stroke.getTopStroke(), width, style.getDashArray());
@@ -257,8 +259,15 @@ final class SvgWriter {
 
     /// Replaces the characters that XML cannot contain; the lines of any file can have them.
     private static String valid(final String text) {
-        return text.codePoints().map(character -> character >= ' ' && !Character.isSurrogate((char) character)
-                && character != 0xFFFE && character != 0xFFFF || character > 0xFFFF ? character : 0xFFFD)
+        return text.codePoints().map(character -> isAllowed(character) ? character : 0xFFFD)
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+    }
+
+    private static boolean isAllowed(final int character) {
+        if (Character.isSupplementaryCodePoint(character)) {
+            return true;
+        }
+        return character >= ' ' && !Character.isSurrogate((char) character) && character != 0xFFFE
+                && character != 0xFFFF;
     }
 }

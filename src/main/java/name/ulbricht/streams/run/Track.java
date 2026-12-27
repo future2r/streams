@@ -9,7 +9,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.Function;
 
 import name.ulbricht.streams.model.Operation;
 
@@ -86,13 +85,17 @@ public record Track(Token token, Set<Integer> tokens, List<Stop> stops) {
             final var operation = recording.pipeline().stations().get(step.station()).operation();
             if (operation.isTransforming()) {
                 parents.put(step.token().orElseThrow().id(), operation == Operation.FOLD
-                        ? recording.steps().stream().filter(other -> other.kind() == Step.Kind.HOLD
-                                && other.station() == step.station()).map(other -> other.token().orElseThrow().id())
-                                .toList()
-                        : step.usedTokens(recording.pipeline()));
+                        ? heldBy(step.station(), recording) : step.usedTokens(recording.pipeline()));
             }
         }
         return parents;
+    }
+
+    /// Returns the ids of the elements that a station has kept.
+    private static List<Integer> heldBy(final int station, final Recording recording) {
+        return recording.steps().stream()
+                .filter(step -> step.kind() == Step.Kind.HOLD && step.station() == station)
+                .map(step -> step.token().orElseThrow().id()).toList();
     }
 
     private static Set<Integer> reachable(final int start, final Map<Integer, List<Integer>> next) {
@@ -107,14 +110,13 @@ public record Track(Token token, Set<Integer> tokens, List<Stop> stops) {
     private static List<Stop> stops(final Recording recording, final Set<Integer> family,
             final Map<Integer, List<Integer>> parents) {
         final var stops = new TreeMap<Integer, Collected>();
-        final Function<Step, Collected> at = step -> stops.computeIfAbsent(step.station(), _ -> new Collected());
         for (var i = 0; i < recording.steps().size(); i++) {
             final var step = recording.steps().get(i);
             final var token = step.token().filter(element -> family.contains(element.id()));
             if (token.isEmpty()) {
                 continue;
             }
-            final var stop = at.apply(step);
+            final var stop = stops.computeIfAbsent(step.station(), _ -> new Collected());
             switch (step.kind()) {
                 case EMIT -> {
                     stop.since = Math.min(stop.since, i + 1);
@@ -128,8 +130,7 @@ public record Track(Token token, Set<Integer> tokens, List<Stop> stops) {
                 default -> stop.kept.add(token.get());
             }
         }
-        return stops.entrySet().stream().map(entry -> new Stop(entry.getKey(), entry.getValue().passed,
-                entry.getValue().dropped, entry.getValue().kept, entry.getValue().since)).toList();
+        return stops.entrySet().stream().map(entry -> entry.getValue().toStop(entry.getKey())).toList();
     }
 
     /// What is known about a station so far.
@@ -139,5 +140,9 @@ public record Track(Token token, Set<Integer> tokens, List<Stop> stops) {
         private final List<Token> dropped = new ArrayList<>();
         private final List<Token> kept = new ArrayList<>();
         private int since = Integer.MAX_VALUE;
+
+        Stop toStop(final int station) {
+            return new Stop(station, this.passed, this.dropped, this.kept, this.since);
+        }
     }
 }

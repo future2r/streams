@@ -45,25 +45,17 @@ public final class Terminals {
     /// @return the groups in the order they were started; empty if the operation does not branch
     public static List<Group> groups(final Station terminal, final List<Token> tokens) {
         return switch (terminal.operation()) {
-            case GROUPING_BY -> {
-                final var key = terminal.function().orElseThrow().mapper(terminal.argument());
-                yield toGroups(terminal, tokens.stream().collect(
-                        Collectors.groupingBy(token -> key.apply(token.value()), LinkedHashMap::new,
-                                Collectors.toList())));
-            }
+            case GROUPING_BY -> toGroups(terminal, byKey(terminal, tokens));
             case PARTITIONING_BY -> {
-                final var condition = terminal.function().orElseThrow().predicate(terminal.argument());
+                final var condition = terminal.predicate();
                 yield toGroups(terminal, tokens.stream().collect(
                         Collectors.partitioningBy(token -> condition.test(token.value()))));
             }
             case TO_MAP -> {
-                final var key = terminal.function().orElseThrow().mapper(terminal.argument());
                 final var value = terminal.valueFunction().orElseThrow().mapper("");
                 // a second element with the same key makes the collector fail: the first one stays the value
-                yield tokens.stream().collect(Collectors.groupingBy(token -> key.apply(token.value()),
-                        LinkedHashMap::new, Collectors.toList())).entrySet().stream()
-                        .map(entry -> new Group(entry.getKey(), entry.getValue(),
-                                value.apply(entry.getValue().getFirst().value()))).toList();
+                yield byKey(terminal, tokens).entrySet().stream().map(entry -> new Group(entry.getKey(),
+                        entry.getValue(), value.apply(entry.getValue().getFirst().value()))).toList();
             }
             case TEEING -> Stream.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)
                     .map(parameter -> terminal.downstream(parameter).orElseThrow())
@@ -71,6 +63,13 @@ public final class Terminals {
                     .toList();
             default -> List.of();
         };
+    }
+
+    /// Collects the elements by their keys, in the order in which the keys appear.
+    private static Map<Object, List<Token>> byKey(final Station terminal, final List<Token> tokens) {
+        final var key = terminal.mapper();
+        return tokens.stream().collect(Collectors.groupingBy(token -> key.apply(token.value()), LinkedHashMap::new,
+                Collectors.toList()));
     }
 
     private static List<Group> toGroups(final Station terminal, final Map<?, List<Token>> tokens) {
@@ -128,9 +127,9 @@ public final class Terminals {
             case MAX -> optional(pipeline, values.max(comparator(terminal)));
             case SUM -> values.mapToInt(Integer.class::cast).sum();
             case AVERAGE -> values.mapToInt(Integer.class::cast).average();
-            case ANY_MATCH -> values.anyMatch(terminal.function().orElseThrow().predicate(terminal.argument()));
-            case ALL_MATCH -> values.allMatch(terminal.function().orElseThrow().predicate(terminal.argument()));
-            case NONE_MATCH -> values.noneMatch(terminal.function().orElseThrow().predicate(terminal.argument()));
+            case ANY_MATCH -> values.anyMatch(terminal.predicate());
+            case ALL_MATCH -> values.allMatch(terminal.predicate());
+            case NONE_MATCH -> values.noneMatch(terminal.predicate());
             case FIND_FIRST -> optional(pipeline, values.findFirst());
             case FIND_ANY -> optional(pipeline, values.findAny());
             case FOR_EACH -> {
@@ -139,13 +138,11 @@ public final class Terminals {
                 });
                 yield null;
             }
-            case GROUPING_BY -> values.collect(Collectors.groupingBy(
-                    terminal.function().orElseThrow().mapper(terminal.argument()), downstream(terminal)));
-            case PARTITIONING_BY -> values.collect(Collectors.partitioningBy(
-                    terminal.function().orElseThrow().predicate(terminal.argument()), downstream(terminal)));
-            case TO_MAP -> values.collect(Collectors.toMap(
-                    terminal.function().orElseThrow().mapper(terminal.argument()),
-                    terminal.valueFunction().orElseThrow().mapper("")));
+            case GROUPING_BY -> values.collect(Collectors.groupingBy(terminal.mapper(), downstream(terminal)));
+            case PARTITIONING_BY -> values.collect(
+                    Collectors.partitioningBy(terminal.predicate(), downstream(terminal)));
+            case TO_MAP -> values.collect(
+                    Collectors.toMap(terminal.mapper(), terminal.valueFunction().orElseThrow().mapper("")));
             case TO_SET -> values.collect(Collectors.toSet());
             case JOINING -> values.map(String.class::cast)
                     .collect(Collectors.joining(terminal.get(Parameter.SEPARATOR)));
@@ -173,7 +170,7 @@ public final class Terminals {
     }
 
     private static ToIntFunction<Object> number(final Station station) {
-        final var mapper = station.function().orElseThrow().mapper(station.argument());
+        final var mapper = station.mapper();
         return value -> (Integer) mapper.apply(value);
     }
 
@@ -181,7 +178,7 @@ public final class Terminals {
     // the analysis allows only keys with a natural order
     @SuppressWarnings("unchecked")
     static Comparator<Object> comparator(final Station station) {
-        final var key = station.function().orElseThrow().mapper(station.argument());
+        final var key = station.mapper();
         final var order = Comparator.<Object, Comparable<Object>>comparing(value ->
                 (Comparable<Object>) key.apply(value));
         return station.isDescending() ? order.reversed() : order;

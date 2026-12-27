@@ -1,7 +1,6 @@
 package name.ulbricht.streams.view;
 
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -21,14 +20,12 @@ import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
 import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.code.JavaCode;
 import name.ulbricht.streams.diagram.Narration;
-import name.ulbricht.streams.diagram.ValueTexts;
 import name.ulbricht.streams.edit.Editor;
 import name.ulbricht.streams.edit.History;
 import name.ulbricht.streams.library.Example;
@@ -37,10 +34,10 @@ import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
+import name.ulbricht.streams.model.Station;
 import name.ulbricht.streams.model.Values;
 import name.ulbricht.streams.run.Recorder;
 import name.ulbricht.streams.run.Recording;
-import name.ulbricht.streams.run.Snapshot;
 import name.ulbricht.streams.run.Track;
 import name.ulbricht.streams.settings.Appearance;
 import name.ulbricht.streams.settings.Settings;
@@ -52,16 +49,6 @@ public final class MainViewModel {
 
     /// Stands for no selected station.
     public static final int NONE = -1;
-
-    private static final double MIN_ZOOM = 0.4;
-    private static final double MAX_ZOOM = 2.5;
-    private static final double ZOOM_FACTOR = 1.15;
-
-    /// The smallest scale that is chosen without the user, so that the texts stay readable.
-    private static final double MIN_ADAPTED_ZOOM = 0.7;
-
-    /// The length of the shown result; the rest is cut off.
-    private static final int MAX_RESULT_LENGTH = 3000;
 
     /// A pipeline with its run.
     ///
@@ -81,9 +68,6 @@ public final class MainViewModel {
             new SimpleObjectProperty<>(this, "appearance", Settings.DEFAULTS.appearance());
     private final ObjectProperty<Speed> speed = new SimpleObjectProperty<>(this, "speed", Settings.DEFAULTS.speed());
     private final Zoom zoom = new Zoom();
-
-    /// Whether the scale follows the space there is. It does until the user chooses one.
-    private boolean zoomAdapting;
     private final ReadOnlyObjectWrapper<Run> run =
             new ReadOnlyObjectWrapper<>(this, "run", Run.of(new Pipeline(List.of(), false)));
     private final BooleanProperty parallel = new SimpleBooleanProperty(this, "parallel");
@@ -326,7 +310,7 @@ public final class MainViewModel {
         this.selected.set(NONE);
         this.step.set(0);
         this.history.clear();
-        this.zoomAdapting = true;
+        this.zoom.startAdapting();
         show(pipeline);
     }
 
@@ -388,10 +372,14 @@ public final class MainViewModel {
                 return;
             }
             final var changed = old.with(parameter, value);
-            final var station = parameter != Parameter.FUNCTION ? changed : changed.function()
-                    .map(block -> changed.with(Parameter.ARGUMENT, block.defaultArgument())).orElse(changed);
+            final var station = parameter == Parameter.FUNCTION ? withDefaultArgument(changed) : changed;
             change(Editor.replace(getPipeline(), index, station), Optional.of(parameter), index);
         });
+    }
+
+    private static Station withDefaultArgument(final Station station) {
+        return station.function().map(block -> station.with(Parameter.ARGUMENT, block.defaultArgument()))
+                .orElse(station);
     }
 
     /// Changes the description. The new text replaces those in all languages, because they would no longer say
@@ -476,28 +464,24 @@ public final class MainViewModel {
 
     /// Enlarges the picture.
     public void zoomIn() {
-        this.zoomAdapting = false;
-        this.zoom.set(this.zoom.get() * ZOOM_FACTOR);
+        this.zoom.enlarge();
     }
 
     /// Reduces the picture.
     public void zoomOut() {
-        this.zoomAdapting = false;
-        this.zoom.set(this.zoom.get() / ZOOM_FACTOR);
+        this.zoom.reduce();
     }
 
     /// Shows the picture in its original size.
     public void resetZoom() {
-        this.zoomAdapting = false;
-        this.zoom.set(1);
+        this.zoom.choose(1);
     }
 
     /// Shows the picture in a certain size.
     ///
     /// @param scale the scale; a limit replaces a value beyond it
     public void zoomTo(final double scale) {
-        this.zoomAdapting = false;
-        this.zoom.set(scale);
+        this.zoom.choose(scale);
     }
 
     /// Adapts the size of the picture to the space there is, unless the user has chosen a size since the pipeline was
@@ -505,9 +489,7 @@ public final class MainViewModel {
     ///
     /// @param scale the scale at which the whole picture is visible
     public void adaptZoom(final double scale) {
-        if (this.zoomAdapting) {
-            this.zoom.set(Math.clamp(scale, MIN_ADAPTED_ZOOM, 1));
-        }
+        this.zoom.adapt(scale);
     }
 
     /// Copies the shown code.
@@ -595,14 +577,17 @@ public final class MainViewModel {
         this.description.set(pipeline.description().text(Locale.getDefault()));
         this.code.set(newRun.analysis().isRunnable() ? JavaCode.of(pipeline).allLines() : List.of());
         this.resultType.set(newRun.analysis().resultType(pipeline).orElse(""));
-        this.status.set(newRun.recording().map(recording -> Messages.format(
-                recording.truncated() ? "status.truncated" : "status.run",
-                String.valueOf(pipeline.stations().size()), String.valueOf(recording.source().size()),
-                String.valueOf(steps), String.valueOf(Values.MAX_COUNT))).orElse(""));
+        this.status.set(newRun.recording().map(MainViewModel::statusText).orElse(""));
         this.step.set(atEnd ? steps : 0);
         updateStep();
         updateSelection();
         updateHistory();
+    }
+
+    private static String statusText(final Recording recording) {
+        return Messages.format(recording.truncated() ? "status.truncated" : "status.run",
+                String.valueOf(recording.pipeline().stations().size()), String.valueOf(recording.source().size()),
+                String.valueOf(recording.steps().size()), String.valueOf(Values.MAX_COUNT));
     }
 
     private void updateSelection() {
@@ -622,31 +607,7 @@ public final class MainViewModel {
         this.currentLine.set(count == 0 ? NONE
                 : this.currentStation.get() + JavaCode.of(getPipeline()).before().size());
         this.narration.set(recording.map(value -> Narration.of(value, count)).orElseGet(this::problemText));
-        this.result.set(recording.map(value -> resultText(value, count)).orElse(""));
-    }
-
-    /// Returns the result so far. While threads have partial results that are not combined yet, these are shown, each
-    /// in a line of its own, in the order of the elements.
-    private static String resultText(final Recording recording, final int count) {
-        final var snapshot = Snapshot.of(recording, count);
-        if (!snapshot.partialResults().isEmpty() && (count < recording.steps().size()
-                || recording.ending() != Recording.Ending.COMPLETED)) {
-            return snapshot.partialResults().values().stream()
-                    .sorted(Comparator.comparingInt(MainViewModel::firstOrigin))
-                    .flatMap(partial -> partial.result().stream())
-                    .map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).collect(Collectors.joining("\n"));
-        }
-        if (recording.pipeline().terminal().filter(station -> station.operation() == Operation.FOR_EACH).isPresent()) {
-            // it has no result, but a line for every element it prints
-            return snapshot.collected().stream().map(token -> ValueTexts.shortText(token.value()))
-                    .collect(Collectors.joining("\n"));
-        }
-        return snapshot.result().map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).orElse("");
-    }
-
-    private static int firstOrigin(final Snapshot.PartialResult partial) {
-        return partial.tokens().stream().flatMap(token -> token.origins().stream()).findFirst()
-                .orElse(Integer.MAX_VALUE);
+        this.result.set(recording.map(value -> ResultTexts.of(value, count)).orElse(""));
     }
 
     private String problemText() {
@@ -659,18 +620,5 @@ public final class MainViewModel {
             }
         }
         return Messages.format("problem.empty");
-    }
-
-    /// The zoom, which stays between its limits.
-    private static final class Zoom extends SimpleDoubleProperty {
-
-        Zoom() {
-            super(1);
-        }
-
-        @Override
-        public void set(final double newValue) {
-            super.set(Math.clamp(newValue, MIN_ZOOM, MAX_ZOOM));
-        }
     }
 }

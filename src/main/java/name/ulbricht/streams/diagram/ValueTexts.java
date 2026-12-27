@@ -54,34 +54,8 @@ public final class ValueTexts {
         switch (value) {
             case final Person person -> text.append(person.name());
             case final Pet pet -> text.append(pet.name());
-            case final Collection<?> collection -> {
-                text.append('[');
-                var separator = "";
-                for (final var element : collection) {
-                    if (text.length() > maxLength) {
-                        return;
-                    }
-                    text.append(separator);
-                    append(text, element, maxLength);
-                    separator = ", ";
-                }
-                text.append(']');
-            }
-            case final Map<?, ?> map -> {
-                text.append('{');
-                var separator = "";
-                for (final var entry : map.entrySet()) {
-                    if (text.length() > maxLength) {
-                        return;
-                    }
-                    text.append(separator);
-                    append(text, entry.getKey(), maxLength);
-                    text.append('=');
-                    append(text, entry.getValue(), maxLength);
-                    separator = ", ";
-                }
-                text.append('}');
-            }
+            case final Collection<?> collection -> appendCollection(text, collection, maxLength);
+            case final Map<?, ?> map -> appendMap(text, map, maxLength);
             case final Optional<?> optional -> {
                 text.append(optional.isPresent() ? "Optional[" : "Optional.empty");
                 if (optional.isPresent()) {
@@ -94,5 +68,36 @@ public final class ValueTexts {
             case final String string -> text.append(string, 0, Math.min(string.length(), maxLength + 1));
             default -> text.append(value);
         }
+    }
+
+    private static void appendCollection(final StringBuilder text, final Collection<?> collection,
+            final int maxLength) {
+        text.append('[');
+        var separator = "";
+        for (final var element : collection) {
+            if (text.length() > maxLength) {
+                return;
+            }
+            text.append(separator);
+            append(text, element, maxLength);
+            separator = ", ";
+        }
+        text.append(']');
+    }
+
+    private static void appendMap(final StringBuilder text, final Map<?, ?> map, final int maxLength) {
+        text.append('{');
+        var separator = "";
+        for (final var entry : map.entrySet()) {
+            if (text.length() > maxLength) {
+                return;
+            }
+            text.append(separator);
+            append(text, entry.getKey(), maxLength);
+            text.append('=');
+            append(text, entry.getValue(), maxLength);
+            separator = ", ";
+        }
+        text.append('}');
     }
 }

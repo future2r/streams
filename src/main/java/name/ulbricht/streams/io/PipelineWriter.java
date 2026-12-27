@@ -12,6 +12,7 @@ import javax.xml.stream.XMLStreamWriter;
 
 import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Pipeline;
+import name.ulbricht.streams.model.Station;
 
 /// Writes a pipeline as XML in UTF-8.
 public final class PipelineWriter {
@@ -56,23 +57,27 @@ public final class PipelineWriter {
             xml.writeEndElement();
         }
         for (final var station : pipeline.stations()) {
-            xml.writeCharacters(NEW_LINE + INDENT);
-            xml.writeStartElement(PipelineFormat.STATION);
-            xml.writeAttribute(PipelineFormat.OPERATION, station.operation().id());
-            for (final var parameter : station.parameters().entrySet()) {
-                xml.writeCharacters(NEW_LINE + INDENT + INDENT);
-                xml.writeStartElement(PipelineFormat.PARAMETER);
-                xml.writeAttribute(PipelineFormat.NAME, parameter.getKey().id());
-                xml.writeCharacters(checked(parameter.getValue()));
-                xml.writeEndElement();
-            }
-            xml.writeCharacters(NEW_LINE + INDENT);
-            xml.writeEndElement();
+            write(station, xml);
         }
         xml.writeCharacters(NEW_LINE);
         xml.writeEndElement();
         xml.writeCharacters(NEW_LINE);
         xml.writeEndDocument();
+    }
+
+    private static void write(final Station station, final XMLStreamWriter xml) throws XMLStreamException {
+        xml.writeCharacters(NEW_LINE + INDENT);
+        xml.writeStartElement(PipelineFormat.STATION);
+        xml.writeAttribute(PipelineFormat.OPERATION, station.operation().id());
+        for (final var parameter : station.parameters().entrySet()) {
+            xml.writeCharacters(NEW_LINE + INDENT + INDENT);
+            xml.writeStartElement(PipelineFormat.PARAMETER);
+            xml.writeAttribute(PipelineFormat.NAME, parameter.getKey().id());
+            xml.writeCharacters(checked(parameter.getValue()));
+            xml.writeEndElement();
+        }
+        xml.writeCharacters(NEW_LINE + INDENT);
+        xml.writeEndElement();
     }
 
     /// Refuses a text that would make the file unreadable.

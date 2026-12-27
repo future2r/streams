@@ -22,6 +22,14 @@ public sealed interface Item {
     /// @param wrong    whether it keeps the pipeline from running
     record Station(Box box, int index, String title, String subtitle, String fullText, Operation.Group group,
             boolean movable, boolean current, boolean selected, boolean wrong) implements Item {
+
+        /// Returns the same station, but not selected.
+        ///
+        /// @return the other station
+        public Station withoutSelection() {
+            return new Station(this.box, this.index, this.title, this.subtitle, this.fullText, this.group,
+                    this.movable, this.current, false, this.wrong);
+        }
     }
 
     /// An element.
@@ -37,6 +45,15 @@ public sealed interface Item {
     /// @param start    where it comes from in the current step, empty if it does not move
     record Element(Box box, OptionalInt id, String text, String fullText, Look look, OptionalInt hue, boolean current,
             Tracking tracking, Optional<Box> start) implements Item {
+
+        /// Returns the same element, but moving to its place in the current step.
+        ///
+        /// @param from where it comes from
+        /// @return the other element
+        Element movingFrom(final Box from) {
+            return new Element(this.box, this.id, this.text, this.fullText, this.look, this.hue, this.current,
+                    this.tracking, Optional.of(from));
+        }
 
         /// What an element has to do with the tracked one.
         public enum Tracking {
@@ -121,17 +138,24 @@ public sealed interface Item {
     record Connection(double fromX, double fromY, double toX, double toY, boolean curved, boolean arrow,
             boolean tracked) implements Item {
 
-        /// Creates a line without a tracked element.
-        ///
-        /// @param fromX  the start
-        /// @param fromY  the start
-        /// @param toX    the end
-        /// @param toY    the end
-        /// @param curved whether it is a curve instead of a straight line
-        /// @param arrow  whether it has an arrow at its end
-        public Connection(final double fromX, final double fromY, final double toX, final double toY,
-                final boolean curved, final boolean arrow) {
-            this(fromX, fromY, toX, toY, curved, arrow, false);
+        static Connection line(final double fromX, final double fromY, final double toX, final double toY) {
+            return new Connection(fromX, fromY, toX, toY, false, false, false);
+        }
+
+        static Connection arrow(final double fromX, final double fromY, final double toX, final double toY) {
+            return new Connection(fromX, fromY, toX, toY, false, true, false);
+        }
+
+        static Connection curve(final double fromX, final double fromY, final double toX, final double toY) {
+            return new Connection(fromX, fromY, toX, toY, true, false, false);
+        }
+
+        static Connection curvedArrow(final double fromX, final double fromY, final double toX, final double toY) {
+            return new Connection(fromX, fromY, toX, toY, true, true, false);
+        }
+
+        Connection withTracked(final boolean newTracked) {
+            return new Connection(this.fromX, this.fromY, this.toX, this.toY, this.curved, this.arrow, newTracked);
         }
 
         @Override

@@ -78,8 +78,13 @@ public record Snapshot(List<StationState> stations, List<Token> collected, Optio
         private final List<Token> leaving = new ArrayList<>();
         private final List<Token> held = new ArrayList<>();
         private final List<Token> dropped = new ArrayList<>();
+
+        StationState toState() {
+            return new StationState(this.received, this.passed, this.leaving, this.held, this.dropped);
+        }
     }
 
+    /// The state of all stations while the steps are done one after the other.
     private static final class State {
 
         private final Recording recording;
@@ -99,13 +104,12 @@ public record Snapshot(List<StationState> stations, List<Token> collected, Optio
             switch (step.kind()) {
                 case SPLIT -> this.splitParts.add(step.part());
                 case EMIT -> {
-                    final var token = step.token().orElseThrow();
                     if (step.station() > 0) {
                         take(step);
                         release(step);
                     }
                     station.passed++;
-                    station.leaving.add(token);
+                    station.leaving.add(step.token().orElseThrow());
                 }
                 case DROP -> {
                     take(step);
@@ -120,22 +124,24 @@ public record Snapshot(List<StationState> stations, List<Token> collected, Optio
                     take(step);
                     this.collected.add(token);
                     if (step.part() != Step.NO_PART) {
-                        this.partialResults.computeIfAbsent(step.part(), _ -> new ArrayList<>()).add(token);
-                        this.lanes.put(step.part(), step.lane());
+                        addToPartialResult(step, List.of(token));
                     }
                 }
                 case COMBINE -> {
                     // a thread that got no element has made its partial result unnoticed
-                    final var other = this.partialResults.remove(step.other());
-                    this.partialResults.computeIfAbsent(step.part(), _ -> new ArrayList<>())
-                            .addAll(other == null ? List.of() : other);
-                    this.lanes.put(step.part(), step.lane());
+                    final var other = Optional.ofNullable(this.partialResults.remove(step.other()));
+                    addToPartialResult(step, other.orElse(List.of()));
                 }
                 default -> this.stations.forEach(counters -> {
                     counters.leaving.clear();
                     counters.held.clear();
                 });
             }
+        }
+
+        private void addToPartialResult(final Step step, final List<Token> tokens) {
+            this.partialResults.computeIfAbsent(step.part(), _ -> new ArrayList<>()).addAll(tokens);
+            this.lanes.put(step.part(), step.lane());
         }
 
         /// Takes the element, or those it was made from, from the way between the station before and this one.
@@ -159,19 +165,19 @@ public record Snapshot(List<StationState> stations, List<Token> collected, Optio
         }
 
         Snapshot toSnapshot(final boolean finished) {
-            final var terminal = this.recording.pipeline().terminal();
             final var results = new LinkedHashMap<Integer, PartialResult>();
-            this.partialResults.forEach((id, tokens) -> results.put(id, new PartialResult(this.lanes.get(id), tokens,
-                    terminal.flatMap(_ -> evaluate(tokens, Terminals::evaluatePart)))));
-            return new Snapshot(this.stations.stream().map(counters -> new StationState(counters.received,
-                    counters.passed, counters.leaving, counters.held, counters.dropped)).toList(),
-                    this.collected, finished ? this.recording.result()
-                            : terminal.flatMap(_ -> evaluate(this.collected, Terminals::evaluate)),
+            this.partialResults.forEach((id, tokens) -> results.put(id,
+                    new PartialResult(this.lanes.get(id), tokens, evaluate(tokens, Terminals::evaluatePart))));
+            final var result = finished ? this.recording.result() : evaluate(this.collected, Terminals::evaluate);
+            return new Snapshot(this.stations.stream().map(Counters::toState).toList(), this.collected, result,
                     results, this.splitParts);
         }
 
         private Optional<Object> evaluate(final List<Token> tokens,
                 final BiFunction<Pipeline, List<?>, Optional<Object>> evaluation) {
+            if (this.recording.pipeline().terminal().isEmpty()) {
+                return Optional.empty();
+            }
             try {
                 return evaluation.apply(this.recording.pipeline(), tokens.stream().map(Token::value).toList());
             } catch (IllegalStateException _) {

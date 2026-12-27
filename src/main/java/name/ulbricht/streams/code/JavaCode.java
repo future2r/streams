@@ -1,6 +1,7 @@
 package name.ulbricht.streams.code;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -42,9 +43,7 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     /// @param pipeline a pipeline that can run
     /// @return the code
     public static JavaCode of(final Pipeline pipeline) {
-        return of(pipeline, pipeline.source().filter(JavaCode::isFile).map(source -> "Path.of("
-                + Literals.quote(isSampleFile(source) ? sampleName(source) : source.get(Parameter.PATH)) + ")")
-                .orElse(""));
+        return of(pipeline, pipeline.source().filter(JavaCode::isFile).map(JavaCode::path).orElse(""));
     }
 
     /// Writes a pipeline as a statement.
@@ -75,16 +74,16 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     /// @return the content of the file
     public static String program(final Pipeline pipeline) {
         final var source = pipeline.source().orElseThrow();
+        final var needsSampleFile = isFile(source) && isSampleFile(source);
+        final var needsPersons = source.operation() == Operation.PERSONS;
         final var text = new StringBuilder("void main() " + (isFile(source) ? "throws IOException " : "") + "{\n");
-        if (isFile(source) && isSampleFile(source)) {
+        if (needsSampleFile) {
             text.append(sampleFile(source)).append('\n');
         }
-        if (pipeline.source().orElseThrow().operation() == Operation.PERSONS) {
-            text.append("    var persons = List.of(\n");
-            text.append(Person.SAMPLES.stream().map(person -> "            " + person(person))
-                    .collect(Collectors.joining(",\n"))).append(");\n\n");
+        if (needsPersons) {
+            text.append(samplePersons()).append('\n');
         }
-        final var code = isFile(source) && isSampleFile(source) ? of(pipeline, "file") : of(pipeline);
+        final var code = needsSampleFile ? of(pipeline, "file") : of(pipeline);
         code.before().forEach(line -> text.append(INDENT).append(line).append('\n'));
         code.lines().forEach(line -> text.append(indent(line)).append('\n'));
         if (hasResult(pipeline)) {
@@ -93,18 +92,8 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
         }
         code.after().forEach(line -> text.append(INDENT).append(line).append('\n'));
         text.append("}\n");
-        if (pipeline.source().orElseThrow().operation() == Operation.PERSONS) {
-            text.append("""
-
-                    enum Species { %s }
-
-                    record Pet(String name, Species species, int age) {
-                    }
-
-                    record Person(String name, int age, String city, List<Pet> pets) {
-                    }
-                    """.formatted(List.of(Species.values()).stream().map(Species::name)
-                    .collect(Collectors.joining(", "))));
+        if (needsPersons) {
+            text.append('\n').append(personTypes());
         }
         return text.toString();
     }
@@ -133,6 +122,11 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
         return source.get(Parameter.PATH).isEmpty();
     }
 
+    private static String path(final Station source) {
+        return "Path.of(" + Literals.quote(isSampleFile(source) ? sampleName(source) : source.get(Parameter.PATH))
+                + ")";
+    }
+
     private static String sampleName(final Station source) {
         return source.operation() == Operation.TEXT_FILE ? SampleFiles.TEXT_NAME : SampleFiles.BINARY_NAME;
     }
@@ -146,6 +140,23 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
                         + "));\n";
         return INDENT + "var file = Files.createTempFile(null, " + Literals.quote(sampleName(source)) + ");\n"
                 + INDENT + "file.toFile().deleteOnExit();\n" + INDENT + write;
+    }
+
+    private static String samplePersons() {
+        return Person.SAMPLES.stream().map(person -> "            " + person(person))
+                .collect(Collectors.joining(",\n", "    var persons = List.of(\n", ");\n"));
+    }
+
+    private static String personTypes() {
+        return """
+                enum Species { %s }
+
+                record Pet(String name, Species species, int age) {
+                }
+
+                record Person(String name, int age, String city, List<Pet> pets) {
+                }
+                """.formatted(Arrays.stream(Species.values()).map(Species::name).collect(Collectors.joining(", ")));
     }
 
     private static boolean hasResult(final Pipeline pipeline) {
@@ -178,14 +189,14 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     }
 
     private static String numbers(final String text) {
-        return of("Integer", Values.numbers(text).orElseThrow().stream().map(String::valueOf).toList());
+        return streamOf("Integer", Values.numbers(text).orElseThrow().stream().map(String::valueOf).toList());
     }
 
     private static String words(final String text) {
-        return of("String", Values.words(text).stream().map(Literals::quote).toList());
+        return streamOf("String", Values.words(text).stream().map(Literals::quote).toList());
     }
 
-    private static String of(final String type, final List<String> literals) {
+    private static String streamOf(final String type, final List<String> literals) {
         return "Stream." + (literals.isEmpty() ? "<" + type + ">" : "") + "of(" + String.join(", ", literals) + ")";
     }
 
@@ -216,27 +227,39 @@ public record JavaCode(List<String> before, List<String> lines, List<String> aft
     private static String arguments(final Station station) {
         return switch (station.operation()) {
             case WINDOW_FIXED, WINDOW_SLIDING -> String.valueOf(station.number(Parameter.SIZE));
-            case SCAN, FOLD -> "() -> " + station.function().orElseThrow().secondCode() + ", " + function(station);
+            case SCAN, FOLD -> "() -> " + secondCode(station) + ", " + function(station);
             case MAP_CONCURRENT -> station.number(Parameter.SIZE) + ", " + function(station);
-            case GROUPING_BY, PARTITIONING_BY -> function(station) + (isPlainList(station) ? ""
-                    : (isWrapped(station) ? ",\n                " : ", ")
-                            + downstream(station, Parameter.DOWNSTREAM));
+            case GROUPING_BY, PARTITIONING_BY -> groupingArguments(station);
             case TO_MAP -> function(station) + ", " + station.valueFunction().orElseThrow().code("");
             case JOINING -> Literals.quote(station.get(Parameter.SEPARATOR));
             case TEEING -> downstream(station, Parameter.DOWNSTREAM) + ", "
                     + downstream(station, Parameter.SECOND_DOWNSTREAM) + ", (a, b) -> a + \" / \" + b";
-            case MAP_MULTI -> station.function().orElseThrow().secondCode();
+            case MAP_MULTI -> secondCode(station);
             case PEEK, FOR_EACH -> "System.out::println";
             case SORTED -> station.isNaturalOrder() ? "" : comparator(station);
             case MIN, MAX -> comparator(station);
             case LIMIT, SKIP -> String.valueOf(station.number(Parameter.COUNT));
-            case REDUCE -> station.function().orElseThrow().secondCode() + ", " + function(station);
+            case REDUCE -> secondCode(station) + ", " + function(station);
             default -> station.function().isPresent() ? function(station) : "";
         };
     }
 
+    private static String groupingArguments(final Station station) {
+        if (isPlainList(station)) {
+            return function(station);
+        }
+        // a wrapped collector is long and gets a line of its own
+        return function(station) + (isWrapped(station) ? ",\n                " : ", ")
+                + downstream(station, Parameter.DOWNSTREAM);
+    }
+
     private static String function(final Station station) {
         return station.function().orElseThrow().code(station.argument());
+    }
+
+    /// Returns the lambda for `mapMulti` or the identity of an operator, see [Block#secondCode()].
+    private static String secondCode(final Station station) {
+        return station.function().orElseThrow().secondCode();
     }
 
     private static boolean isPlainList(final Station station) {

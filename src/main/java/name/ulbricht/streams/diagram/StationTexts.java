@@ -56,9 +56,8 @@ public final class StationTexts {
     /// @param argument the argument as text
     /// @return the text
     public static String block(final Block block, final String argument) {
-        final var text = block.argument() != Argument.SPECIES || !Argument.SPECIES.isValid(argument) ? argument
-                : species(Species.valueOf(argument));
-        return Messages.format("block." + block.id(), text);
+        final var isSpecies = block.argument() == Argument.SPECIES && Argument.SPECIES.isValid(argument);
+        return Messages.format("block." + block.id(), isSpecies ? species(Species.valueOf(argument)) : argument);
     }
 
     /// Returns the name of a species.
@@ -85,9 +84,13 @@ public final class StationTexts {
     }
 
     private static String function(final Station station) {
+        final var function = station.function();
+        if (function.isEmpty()) {
+            return "?";
+        }
         // a key that is the element itself needs no words, except that it is one
-        return station.function().map(block -> block.id().equals(Blocks.IDENTITY) && station.operation().isComparing()
-                ? Messages.format("station.natural") : block(block, station.argument())).orElse("?");
+        return function.get().id().equals(Blocks.IDENTITY) && station.operation().isComparing()
+                ? Messages.format("station.natural") : block(function.get(), station.argument());
     }
 
     private static String downstream(final Station station, final Parameter parameter) {
@@ -100,10 +103,12 @@ public final class StationTexts {
     /// @param station the station
     /// @return the collector and its function, empty if the elements are collected as they are
     static Optional<String> insideGroup(final Station station) {
-        return station.operation() != Operation.GROUPING_BY && station.operation() != Operation.PARTITIONING_BY
-                ? Optional.empty()
-                : station.downstreamFunction().filter(station.downstream(Parameter.DOWNSTREAM).orElseThrow()::isWrapped)
-                        .map(function -> Downstream.methodOf(function) + ": " + block(function, ""));
+        if (station.operation() != Operation.GROUPING_BY && station.operation() != Operation.PARTITIONING_BY) {
+            return Optional.empty();
+        }
+        final var collector = station.downstream(Parameter.DOWNSTREAM).orElseThrow();
+        return station.downstreamFunction().filter(collector::isWrapped)
+                .map(function -> Downstream.methodOf(function) + ": " + block(function, ""));
     }
 
     private static String lastOfRange(final Station station) {
