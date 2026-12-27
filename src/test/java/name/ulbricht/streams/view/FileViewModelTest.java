@@ -28,6 +28,12 @@ class FileViewModelTest {
     private Path folder;
 
     @Test
+    void startsWithTheFirstExample() {
+        assertTrue(this.files.titleProperty().get().startsWith(Messages.format("example.firstSteps") + " –"));
+        assertFalse(this.files.dirtyProperty().get());
+    }
+
+    @Test
     void savesAndOpens() {
         this.main.add(Operation.COUNT);
         final var saved = this.main.getPipeline();

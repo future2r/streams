@@ -135,7 +135,9 @@ final class DetailsLayout {
                 this.canvas.width(Messages.format("diagram.nothing"), TextStyle.SMALL),
                 this.canvas.width(Messages.format("diagram.open"), TextStyle.SMALL)));
         final var slots = Math.min(MAX_ROWS, all.size() + 1);
-        final var area = panel(centerX, top, inputWidth + ARROW + 2 * Canvas.GAP + outputWidth, slots * ROW_HEIGHT);
+        final var more = all.size() + 1 > MAX_ROWS ? Canvas.LINE_HEIGHT : 0;
+        final var area = panel(centerX, top, inputWidth + ARROW + 2 * Canvas.GAP + outputWidth,
+                slots * ROW_HEIGHT + more);
 
         final var rows = rows(this.recording.steps().subList(0, count), snapshot.stations().get(this.station).held());
         final var visible = rows.subList(Math.max(0, rows.size() - slots), rows.size());
@@ -153,6 +155,10 @@ final class DetailsLayout {
                 drawElements(row.outputs(), outputs, y, current);
             }
             y += ROW_HEIGHT;
+        }
+        if (rows.size() > visible.size()) {
+            this.canvas.centered(Canvas.more(rows.size() - visible.size()), TextStyle.SMALL, area.x(), y, area.width(),
+                    true);
         }
     }
 

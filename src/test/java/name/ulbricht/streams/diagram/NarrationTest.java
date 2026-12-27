@@ -65,6 +65,14 @@ class NarrationTest {
     }
 
     @Test
+    void aValueWithAFullStopEndsTheSentence() {
+        final var texts = tell(new Pipeline(new Station(Operation.WORDS).with(Parameter.VALUES, "Once."),
+                new Station(Operation.MAP).with(Parameter.FUNCTION, "upperCase"), new Station(Operation.TO_LIST)));
+
+        assertTrue(texts.contains("map makes ONCE. from Once."), texts::toString);
+    }
+
+    @Test
     void namesTheThreadsOfAParallelStream() {
         final var texts = tell(new Pipeline(List.of(NUMBERS, new Station(Operation.TO_LIST)), true));
 

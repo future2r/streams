@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
@@ -160,6 +161,29 @@ class DiagramLayoutTest {
         assertTrue(textsOf(diagram).contains("[7, 4]"), textsOf(diagram).toString());
         assertTrue(textsOf(diagram).contains("Map<Integer, List<Integer>>")
                 || textsOf(diagram).stream().anyMatch(text -> text.startsWith("Map<Int")));
+    }
+
+    @Test
+    void theDetailsTellHowManyRowsAreMissing() {
+        final var pipeline = new Pipeline(new Station(Operation.PERSONS),
+                new Station(Operation.FLAT_MAP).with(Parameter.FUNCTION, "pets"), new Station(Operation.TO_LIST));
+        final var recording = Recorder.record(pipeline);
+
+        final var texts = textsOf(layout(pipeline, Optional.of(recording)).at(recording.steps().size(),
+                OptionalInt.empty()));
+
+        assertTrue(texts.contains("+ 3 more"), texts::toString);
+    }
+
+    @Test
+    void theHeadingOfThePartialResultsIsNeverCutOff() {
+        final var pipeline = new Pipeline(List.of(new Station(Operation.NUMBERS).with(Parameter.VALUES, "1, 2"),
+                new Station(Operation.TO_LIST)), true);
+
+        final var texts = textsOf(layout(pipeline, Optional.of(Recorder.record(pipeline))).at(0,
+                OptionalInt.empty()));
+
+        assertTrue(texts.contains(Messages.format("diagram.combine")), texts::toString);
     }
 
     private static void checkEveryOperationAfter(final Station source) {

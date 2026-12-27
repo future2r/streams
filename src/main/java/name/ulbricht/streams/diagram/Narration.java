@@ -64,8 +64,10 @@ public final class Narration {
             case RESULT -> Messages.format("narration.result",
                     recording.result().map(result -> ValueTexts.text(result, 200)).orElse(""));
         };
+        // a value at the end can bring its own full stop
+        final var sentence = text.endsWith("..") ? text.substring(0, text.length() - 1) : text;
         return recording.pipeline().parallel() && step.kind() != Step.Kind.RESULT
-                ? Messages.format("diagram.thread", String.valueOf(step.lane() + 1)) + ": " + text : text;
+                ? Messages.format("diagram.thread", String.valueOf(step.lane() + 1)) + ": " + sentence : sentence;
     }
 
     private static String emitted(final Recording recording, final Step step, final Operation operation) {

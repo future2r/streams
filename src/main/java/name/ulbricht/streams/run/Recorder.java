@@ -45,6 +45,9 @@ public final class Recorder {
     /// How long a parallel stream works on an element of the source.
     private static final long WORK_NANOS = 100_000;
 
+    /// How long the first elements of `mapConcurrent` are in work.
+    private static final long PAUSE_MILLIS = 50;
+
     /// Stops a stream that runs for too long.
     private static final class TooLongException extends RuntimeException {
 
@@ -148,6 +151,16 @@ public final class Recorder {
         final var start = System.nanoTime();
         while (System.nanoTime() - start < WORK_NANOS) {
             Thread.onSpinWait();
+        }
+    }
+
+    /// Lets the first elements of `mapConcurrent` take so long that they are in work at the same time.
+    private static void pause() {
+        try {
+            Thread.sleep(PAUSE_MILLIS);
+        } catch (InterruptedException _) {
+            // the stream needs no more elements
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -319,8 +332,14 @@ public final class Recorder {
             case FOLD -> stream.gather(Gatherers.fold(() -> initial(station), combiner(station)));
             case MAP_CONCURRENT -> {
                 final var mapper = function.orElseThrow().mapper(argument);
-                yield stream.gather(Gatherers.mapConcurrent(station.number(Parameter.SIZE),
-                        token -> derive(token, mapper.apply(token.value()))));
+                final var size = station.number(Parameter.SIZE);
+                final var started = new AtomicInteger();
+                yield stream.gather(Gatherers.mapConcurrent(size, token -> {
+                    if (started.getAndIncrement() < size) {
+                        pause();
+                    }
+                    return derive(token, mapper.apply(token.value()));
+                }));
             }
             default -> throw new IllegalArgumentException(station.operation() + " is no intermediate operation");
         };

@@ -166,6 +166,7 @@ class RecorderTest {
 
         final var concurrent = record(NUMBERS, new Station(Operation.MAP_CONCURRENT), TO_LIST);
         assertEquals(Optional.of(List.of(49, 4, 81, 16, 36, 9, 64)), concurrent.result());
+        assertTrue(steps(concurrent).startsWith("E0:7 H1:7 E0:2 H1:2 E0:9 H1:9 E1:49 "), () -> steps(concurrent));
     }
 
     @Test
@@ -200,6 +201,17 @@ class RecorderTest {
                 new Station(Operation.MAP).with(Parameter.FUNCTION, "toText"), append, append, append, append, TO_LIST);
 
         assertEquals(Recording.Ending.STOPPED, recording.ending());
+    }
+
+    @Test
+    void elementsWithTheSameKeyShareAGroup() {
+        final var toMap = new Station(Operation.TO_MAP).with(Parameter.FUNCTION, "firstLetter");
+        final var recording = record(new Station(Operation.WORDS).with(Parameter.VALUES, "Lime, Kiwi, Leek"), toMap);
+        final var groups = Terminals.groups(toMap, Snapshot.of(recording, recording.steps().size()).collected());
+
+        assertEquals(List.of("L", "K"), groups.stream().map(Terminals.Group::key).toList());
+        assertEquals(List.of("Lime", "Kiwi"), groups.stream().map(Terminals.Group::result).toList());
+        assertEquals(2, groups.getFirst().tokens().size());
     }
 
     @Test

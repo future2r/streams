@@ -16,7 +16,6 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
-import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
@@ -46,8 +45,6 @@ public final class MainViewController {
     private Menu recentMenu;
     @FXML
     private Menu examplesMenu;
-    @FXML
-    private MenuButton examplesButton;
     @FXML
     private MenuItem undoMenuItem;
     @FXML
@@ -270,8 +267,8 @@ public final class MainViewController {
         this.moveBackMenuItem.disableProperty().bind(this.viewModel.movableBackProperty().not());
         this.moveForwardMenuItem.disableProperty().bind(this.viewModel.movableForwardProperty().not());
         this.viewModel.files().getRecentFiles().subscribe(this::showRecentFiles);
+        showRecentFiles();
         this.examplesMenu.getItems().setAll(exampleItems());
-        this.examplesButton.getItems().setAll(exampleItems());
     }
 
     /// Creates an entry for each example, with a line between the topics.
@@ -342,6 +339,7 @@ public final class MainViewController {
                 this.viewModel.stepProperty().set((int) Math.round(value.doubleValue())));
         this.viewModel.stepProperty().subscribe(this::showStep);
         this.viewModel.stepCountProperty().subscribe(this::showStep);
+        showStep();
     }
 
     private void showStep() {

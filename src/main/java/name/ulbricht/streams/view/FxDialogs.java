@@ -9,6 +9,7 @@ import javafx.application.ColorScheme;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.layout.Region;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
@@ -76,6 +77,8 @@ final class FxDialogs implements Dialogs {
         final var alert = new Alert(type, text, buttons);
         alert.initOwner(this.owner.get());
         alert.setTitle(Messages.format("application.title"));
+        // on a scaled screen, the last line of the text would be cut off
+        alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         alert.getDialogPane().getScene().getPreferences().setColorScheme(this.colorScheme.get());
         return alert;
     }

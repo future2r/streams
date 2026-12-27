@@ -14,7 +14,7 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.MenuButton;
+import javafx.scene.control.Menu;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
@@ -79,6 +79,8 @@ class MainViewTest {
     void theToolBarControlsThePlayback() throws Exception {
         final var window = Window.open();
         final var viewModel = window.viewModel();
+        assertEquals("Step 0 of " + viewModel.stepCountProperty().get(), window.<Label>control("stepLabel").getText());
+        assertTrue(window.<Menu>control("recentMenu").isDisable());
 
         Fx.run(() -> window.<Slider>control("stepSlider").setValue(3.4));
         assertEquals(3, viewModel.stepProperty().get());
@@ -227,7 +229,7 @@ class MainViewTest {
     void theExamplesFitIntoTheWindow() throws Exception {
         final var window = Window.open();
         final var view = window.<DiagramView>control("diagramView");
-        final var items = window.<MenuButton>control("examplesButton").getItems().stream()
+        final var items = window.<Menu>control("examplesMenu").getItems().stream()
                 .filter(item -> !(item instanceof SeparatorMenuItem)).toList();
         assertEquals(Example.values().length, items.size());
         for (final var item : items) {

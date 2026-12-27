@@ -216,7 +216,10 @@ final class ParallelLayout {
         final var tokens = arrivedAt(steps);
         final var columns = this.results.stream().mapToInt(Result::height).max().orElse(0) + 1;
         final var width = columns * (this.resultWidth + BRANCH) - BRANCH;
-        canvas.centered(Messages.format("diagram.combine"), TextStyle.SMALL, left, headings, width, true);
+        final var heading = Messages.format("diagram.combine");
+        // nothing follows on the right, so the heading may be wider than the tree
+        canvas.centered(heading, TextStyle.SMALL, left, headings,
+                Math.max(width, canvas.width(heading, TextStyle.SMALL)), true);
         final var painter = new ResultPainter(canvas, tokens, steps.size(), top, left, current);
         this.results.forEach(result -> painter.draw(result, false));
     }

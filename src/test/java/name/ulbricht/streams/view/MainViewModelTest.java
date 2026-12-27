@@ -4,14 +4,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
 import name.ulbricht.streams.Messages;
+import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.model.Station;
+import name.ulbricht.streams.run.Snapshot;
+import name.ulbricht.streams.run.Step;
 import name.ulbricht.streams.settings.Appearance;
 import name.ulbricht.streams.settings.Settings;
 import name.ulbricht.streams.settings.Speed;
@@ -203,6 +207,23 @@ class MainViewModelTest {
         assertEquals("", this.viewModel.resultProperty().get());
         this.viewModel.toEnd();
         assertEquals("4\n7", this.viewModel.resultProperty().get());
+    }
+
+    /// The threads add up squares; the intermediate result is only a single number once all of them are combined.
+    @Test
+    void partialResultsStaySeparateUntilTheyAreCombined() {
+        this.viewModel.setPipeline(Example.PARALLEL_SUM.load());
+        final var recording = this.viewModel.runProperty().get().recording().orElseThrow();
+        for (var step = 1; step <= recording.steps().size(); step++) {
+            this.viewModel.stepForward();
+            final var consumed = recording.steps().subList(0, step).stream()
+                    .filter(done -> done.kind() == Step.Kind.CONSUME)
+                    .mapToInt(done -> (Integer) done.token().orElseThrow().value()).sum();
+            final var shown = this.viewModel.resultProperty().get().lines().mapToInt(Integer::parseInt).toArray();
+            assertEquals(consumed, IntStream.of(shown).sum());
+            assertEquals(Math.max(1, Snapshot.of(recording, step).partialResults().size()), shown.length);
+        }
+        assertEquals("120", this.viewModel.resultProperty().get());
     }
 
     @Test

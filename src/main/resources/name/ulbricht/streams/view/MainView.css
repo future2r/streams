@@ -105,11 +105,11 @@
 }
 
 .start-button .toolbar-icon {
-    -fx-shape: "M1 1 H4 V13 H1 Z M13 1 V13 L5 7 Z";
+    -fx-shape: "M1 1 H3 V13 H1 Z M8 1 V13 L3 7 Z M13 1 V13 L8 7 Z";
 }
 
 .back-button .toolbar-icon {
-    -fx-shape: "M12 1 V13 L3 7 Z";
+    -fx-shape: "M10 1 H13 V13 H10 Z M8 1 V13 L1 7 Z";
 }
 
 .play-button .toolbar-icon {
@@ -123,11 +123,11 @@
 }
 
 .forward-button .toolbar-icon {
-    -fx-shape: "M3 1 L12 7 L3 13 Z";
+    -fx-shape: "M1 1 H4 V13 H1 Z M6 1 L13 7 L6 13 Z";
 }
 
 .end-button .toolbar-icon {
-    -fx-shape: "M1 1 L9 7 L1 13 Z M10 1 H13 V13 H10 Z";
+    -fx-shape: "M1 1 L6 7 L1 13 Z M6 1 L11 7 L6 13 Z M11 1 H13 V13 H11 Z";
 }
 
 .segments > .toggle-button:selected {

@@ -50,6 +50,7 @@ public final class FileViewModel {
         this.dialogs = dialogs;
         this.savedPipeline = main.getPipeline();
         main.runProperty().subscribe(this::update);
+        update();
     }
 
     /// The title of the window: the name of the file, with a star if there are unsaved changes.

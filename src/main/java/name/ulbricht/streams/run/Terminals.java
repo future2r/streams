@@ -55,8 +55,11 @@ public final class Terminals {
             case TO_MAP -> {
                 final var key = terminal.function().orElseThrow().mapper(terminal.argument());
                 final var value = terminal.mapper(Parameter.VALUE_FUNCTION).orElseThrow().mapper("");
-                yield tokens.stream().map(token -> new Group(key.apply(token.value()), List.of(token),
-                        value.apply(token.value()))).toList();
+                // a second element with the same key makes the collector fail: the first one stays the value
+                yield tokens.stream().collect(Collectors.groupingBy(token -> key.apply(token.value()),
+                        LinkedHashMap::new, Collectors.toList())).entrySet().stream()
+                        .map(entry -> new Group(entry.getKey(), entry.getValue(),
+                                value.apply(entry.getValue().getFirst().value()))).toList();
             }
             case TEEING -> Stream.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)
                     .map(parameter -> terminal.downstream(parameter).orElseThrow())

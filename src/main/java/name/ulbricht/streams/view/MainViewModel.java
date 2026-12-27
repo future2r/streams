@@ -1,6 +1,7 @@
 package name.ulbricht.streams.view;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -547,14 +548,28 @@ public final class MainViewModel {
         this.result.set(recording.map(value -> resultText(value, count)).orElse(""));
     }
 
+    /// Returns the result so far. While threads have partial results that are not combined yet, these are shown, each
+    /// in a line of its own, in the order of the elements.
     private static String resultText(final Recording recording, final int count) {
         final var snapshot = Snapshot.of(recording, count);
+        if (!snapshot.partialResults().isEmpty() && (count < recording.steps().size()
+                || recording.ending() != Recording.Ending.COMPLETED)) {
+            return snapshot.partialResults().values().stream()
+                    .sorted(Comparator.comparingInt(MainViewModel::firstOrigin))
+                    .flatMap(partial -> partial.result().stream())
+                    .map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).collect(Collectors.joining("\n"));
+        }
         if (recording.pipeline().terminal().filter(station -> station.operation() == Operation.FOR_EACH).isPresent()) {
             // it has no result, but a line for every element it prints
             return snapshot.collected().stream().map(token -> ValueTexts.shortText(token.value()))
                     .collect(Collectors.joining("\n"));
         }
         return snapshot.result().map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).orElse("");
+    }
+
+    private static int firstOrigin(final Snapshot.PartialResult partial) {
+        return partial.tokens().stream().flatMap(token -> token.origins().stream()).findFirst()
+                .orElse(Integer.MAX_VALUE);
     }
 
     private String problemText() {
