@@ -62,6 +62,53 @@ public record Analysis(List<Finding> stations) {
         return !this.stations.isEmpty() && this.stations.stream().allMatch(finding -> finding.problem().isEmpty());
     }
 
+    /// Returns the type of the result.
+    ///
+    /// @param pipeline the checked pipeline
+    /// @return the type as it is written in Java, or empty without a terminal operation or after a problem
+    public Optional<String> resultType(final Pipeline pipeline) {
+        if (!isRunnable()) {
+            return Optional.empty();
+        }
+        final var input = this.stations.getLast().input();
+        return pipeline.terminal().map(terminal -> resultType(terminal, input.orElseThrow()));
+    }
+
+    private static String resultType(final Station terminal, final ValueType input) {
+        return switch (terminal.operation()) {
+            case TO_LIST -> "List<" + input.javaName() + ">";
+            case TO_SET -> "Set<" + input.javaName() + ">";
+            case REDUCE -> input.javaName();
+            case COUNT -> "long";
+            case ANY_MATCH, ALL_MATCH, NONE_MATCH -> "boolean";
+            case MIN, MAX, FIND_FIRST, FIND_ANY -> "Optional<" + input.javaName() + ">";
+            case GROUPING_BY -> "Map<" + functionType(terminal, input) + ", " + downstreamType(terminal, input) + ">";
+            case PARTITIONING_BY -> "Map<Boolean, " + downstreamType(terminal, input) + ">";
+            case TO_MAP -> "Map<" + functionType(terminal, input) + ", "
+                    + terminal.mapper(Parameter.VALUE_FUNCTION).orElseThrow().outputType(input).javaName() + ">";
+            case JOINING, TEEING -> "String";
+            case SUMMING -> "Integer";
+            case AVERAGING -> "Double";
+            default -> "void";
+        };
+    }
+
+    private static String functionType(final Station station, final ValueType input) {
+        return station.function().orElseThrow().outputType(input).javaName();
+    }
+
+    private static String downstreamType(final Station station, final ValueType input) {
+        final var element = downstreamInput(station, input).javaName();
+        return switch (station.downstream(Parameter.DOWNSTREAM).orElseThrow()) {
+            case TO_LIST -> "List<" + element + ">";
+            case TO_SET -> "Set<" + element + ">";
+            case COUNTING -> "Long";
+            case JOINING -> "String";
+            case SUMMING -> "Integer";
+            case AVERAGING -> "Double";
+        };
+    }
+
     /// Tells whether a station has nothing to sort, because the stream knows that the elements arrive in their natural
     /// order. A sequential stream then passes them on at once.
     ///

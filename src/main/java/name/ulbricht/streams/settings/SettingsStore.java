@@ -11,6 +11,7 @@ public final class SettingsStore {
 
     private static final String WINDOW = "window";
     private static final String APPEARANCE = "appearance";
+    private static final String SPEED = "speed";
 
     private static final System.Logger LOGGER = System.getLogger(SettingsStore.class.getName());
 
@@ -25,7 +26,8 @@ public final class SettingsStore {
     ///
     /// @return the stored values, with defaults for what is missing
     public Settings load() {
-        return new Settings(loadWindow(), loadAppearance());
+        return new Settings(loadWindow(), load(APPEARANCE, Settings.DEFAULTS.appearance()),
+                load(SPEED, Settings.DEFAULTS.speed()));
     }
 
     /// Stores the settings.
@@ -34,6 +36,7 @@ public final class SettingsStore {
     public void save(final Settings settings) {
         settings.window().ifPresent(this::saveWindow);
         this.preferences.put(APPEARANCE, settings.appearance().name());
+        this.preferences.put(SPEED, settings.speed().name());
         try {
             this.preferences.flush();
         } catch (final BackingStoreException e) {
@@ -60,11 +63,11 @@ public final class SettingsStore {
         node.putBoolean("maximized", window.maximized());
     }
 
-    private Appearance loadAppearance() {
+    private <E extends Enum<E>> E load(final String key, final E defaultValue) {
         try {
-            return Appearance.valueOf(this.preferences.get(APPEARANCE, Settings.DEFAULTS.appearance().name()));
+            return Enum.valueOf(defaultValue.getDeclaringClass(), this.preferences.get(key, defaultValue.name()));
         } catch (IllegalArgumentException _) {
-            return Settings.DEFAULTS.appearance();
+            return defaultValue;
         }
     }
 }

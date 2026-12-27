@@ -1,0 +1,118 @@
+package name.ulbricht.streams.diagram;
+
+import java.util.Optional;
+import java.util.OptionalInt;
+
+import name.ulbricht.streams.model.Operation;
+
+/// Something in the picture of a pipeline.
+public sealed interface Item {
+
+    /// A station of the pipeline.
+    ///
+    /// @param box      its place
+    /// @param index    its index in the pipeline
+    /// @param title    the name of the operation
+    /// @param subtitle its parameters, shortened if they are too long
+    /// @param fullText the complete parameters
+    /// @param group    the group of the operation
+    /// @param current  whether the current step happens here
+    /// @param selected whether it is selected
+    /// @param wrong    whether it keeps the pipeline from running
+    record Station(Box box, int index, String title, String subtitle, String fullText, Operation.Group group,
+            boolean current, boolean selected, boolean wrong) implements Item {
+    }
+
+    /// An element.
+    ///
+    /// @param box      its place
+    /// @param text     the value, shortened if it is too long
+    /// @param fullText the complete value
+    /// @param look     how it is drawn
+    /// @param hue      the number of its color, or empty if it was made from several elements
+    /// @param current  whether the current step is about it
+    /// @param start    where it comes from in the current step, empty if it does not move
+    record Element(Box box, String text, String fullText, Look look, OptionalInt hue, boolean current,
+            Optional<Box> start) implements Item {
+
+        /// The ways to draw an element.
+        public enum Look {
+
+            /// It is here.
+            PRESENT,
+
+            /// It was here.
+            GONE
+        }
+    }
+
+    /// A text.
+    ///
+    /// @param box       its place
+    /// @param text      the text
+    /// @param style     its font
+    /// @param alignment where it is in its place
+    /// @param muted     whether it stays in the background
+    record Caption(Box box, String text, TextStyle style, Alignment alignment, boolean muted) implements Item {
+
+        /// Where a text is in its place.
+        public enum Alignment {
+
+            /// At the left edge.
+            LEFT,
+
+            /// In the middle.
+            CENTER
+        }
+    }
+
+    /// An area with other items in it.
+    ///
+    /// @param box  its place
+    /// @param kind what it is for
+    /// @param hue  the number of the color of its thread, if it has one
+    record Panel(Box box, Kind kind, OptionalInt hue) implements Item {
+
+        /// What an area is for.
+        public enum Kind {
+
+            /// Shows what happens in a station.
+            DETAILS,
+
+            /// A group of a collector or a block of a parallel stream.
+            GROUP,
+
+            /// A group or block where something happens at the moment.
+            ACTIVE,
+
+            /// Something that has not started yet.
+            OPEN,
+
+            /// A part of the source or a result.
+            RESULT
+        }
+    }
+
+    /// A line on which elements move. It may touch other items.
+    ///
+    /// @param fromX  the start
+    /// @param fromY  the start
+    /// @param toX    the end
+    /// @param toY    the end
+    /// @param curved whether it is a curve instead of a straight line
+    /// @param arrow  whether it has an arrow at its end
+    record Connection(double fromX, double fromY, double toX, double toY, boolean curved, boolean arrow)
+            implements Item {
+
+        @Override
+        public Box box() {
+            return new Box(Math.min(this.fromX, this.toX), Math.min(this.fromY, this.toY),
+                    Math.abs(this.toX - this.fromX), Math.abs(this.toY - this.fromY));
+        }
+    }
+
+    /// Returns the place of the item.
+    ///
+    /// @return the rectangle around it
+    Box box();
+}

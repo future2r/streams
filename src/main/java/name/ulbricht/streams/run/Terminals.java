@@ -1,7 +1,9 @@
 package name.ulbricht.streams.run;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collector;
@@ -16,7 +18,65 @@ import name.ulbricht.streams.model.Station;
 /// Applies the operations that work on the plain values.
 public final class Terminals {
 
+    /// The elements that go into the same container of a collector.
+    ///
+    /// @param key    the key of the group; for `teeing`, the [Downstream] collector
+    /// @param tokens the elements
+    /// @param result what the collector makes of them
+    public record Group(Object key, List<Token> tokens, Object result) {
+
+        /// Copies the list.
+        public Group {
+            tokens = List.copyOf(tokens);
+        }
+    }
+
     private Terminals() {
+    }
+
+    /// Returns how a collector distributes elements.
+    ///
+    /// @param terminal a valid terminal station
+    /// @param tokens   the elements
+    /// @return the groups in the order they were started; empty if the operation does not branch
+    public static List<Group> groups(final Station terminal, final List<Token> tokens) {
+        return switch (terminal.operation()) {
+            case GROUPING_BY -> {
+                final var key = terminal.function().orElseThrow().mapper(terminal.argument());
+                yield toGroups(terminal, tokens.stream().collect(
+                        Collectors.groupingBy(token -> key.apply(token.value()), LinkedHashMap::new,
+                                Collectors.toList())));
+            }
+            case PARTITIONING_BY -> {
+                final var condition = terminal.function().orElseThrow().predicate(terminal.argument());
+                yield toGroups(terminal, tokens.stream().collect(
+                        Collectors.partitioningBy(token -> condition.test(token.value()))));
+            }
+            case TO_MAP -> {
+                final var key = terminal.function().orElseThrow().mapper(terminal.argument());
+                final var value = terminal.mapper(Parameter.VALUE_FUNCTION).orElseThrow().mapper("");
+                yield tokens.stream().map(token -> new Group(key.apply(token.value()), List.of(token),
+                        value.apply(token.value()))).toList();
+            }
+            case TEEING -> Stream.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)
+                    .map(parameter -> terminal.downstream(parameter).orElseThrow())
+                    .map(downstream -> new Group(downstream, tokens, collect(tokens, downstream.collector(identity()))))
+                    .toList();
+            default -> List.of();
+        };
+    }
+
+    private static List<Group> toGroups(final Station terminal, final Map<?, List<Token>> tokens) {
+        return tokens.entrySet().stream().map(entry -> new Group(entry.getKey(), entry.getValue(),
+                collect(entry.getValue(), downstream(terminal)))).toList();
+    }
+
+    private static Object collect(final List<Token> tokens, final Collector<Object, ?, Object> collector) {
+        return tokens.stream().map(Token::value).collect(collector);
+    }
+
+    private static Block identity() {
+        return Blocks.find(Block.Kind.MAPPER, Blocks.IDENTITY).orElseThrow();
     }
 
     /// Returns the result of a terminal operation for some elements. With the elements that have arrived so far, this
@@ -62,13 +122,10 @@ public final class Terminals {
                     .collect(Collectors.joining(terminal.get(Parameter.SEPARATOR)));
             case SUMMING -> values.collect(Collectors.summingInt(number(terminal)));
             case AVERAGING -> values.collect(Collectors.averagingInt(number(terminal)));
-            case TEEING -> {
-                final var identity = Blocks.find(Block.Kind.MAPPER, Blocks.IDENTITY).orElseThrow();
-                yield values.collect(Collectors.teeing(
-                        terminal.downstream(Parameter.DOWNSTREAM).orElseThrow().collector(identity),
-                        terminal.downstream(Parameter.SECOND_DOWNSTREAM).orElseThrow().collector(identity),
-                        (a, b) -> a + " / " + b));
-            }
+            case TEEING -> values.collect(Collectors.teeing(
+                    terminal.downstream(Parameter.DOWNSTREAM).orElseThrow().collector(identity()),
+                    terminal.downstream(Parameter.SECOND_DOWNSTREAM).orElseThrow().collector(identity()),
+                    (a, b) -> a + " / " + b));
             default -> throw new IllegalArgumentException(terminal.operation() + " is no terminal operation");
         });
     }

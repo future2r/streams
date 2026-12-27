@@ -22,7 +22,8 @@ class SettingsStoreTest {
 
     @Test
     void loadsWhatWasSaved() {
-        final var settings = new Settings(Optional.of(new WindowState(-100, 20, 900, 600, true)), Appearance.DARK);
+        final var settings = new Settings(Optional.of(new WindowState(-100, 20, 900, 600, true)), Appearance.DARK,
+                Speed.FAST);
         new SettingsStore().save(settings);
 
         assertEquals(settings, new SettingsStore().load());
@@ -32,6 +33,7 @@ class SettingsStoreTest {
     void damagedValuesAreReplacedByDefaults() {
         final var node = Preferences.userRoot().node("name/ulbricht/streams");
         node.put("appearance", "PINK");
+        node.put("speed", "");
         node.node("window").put("width", "900");
 
         assertEquals(Settings.DEFAULTS, new SettingsStore().load());

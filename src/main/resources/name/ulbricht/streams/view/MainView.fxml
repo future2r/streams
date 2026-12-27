@@ -1,13 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.RadioMenuItem?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.Slider?>
+<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToggleGroup?>
+<?import javafx.scene.control.ToolBar?>
+<?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import name.ulbricht.streams.view.DiagramView?>
 <?import name.ulbricht.streams.view.MainViewModel?>
 
 <BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
@@ -19,29 +32,149 @@
     </fx:define>
 
     <top>
-        <MenuBar useSystemMenuBar="true">
-            <Menu text="%menu.file">
-                <MenuItem text="%menu.file.exit" onAction="#handleExit" />
-            </Menu>
-            <Menu text="%menu.view">
-                <Menu text="%menu.view.appearance">
-                    <RadioMenuItem fx:id="systemMenuItem" text="%menu.view.appearance.system"
-                        toggleGroup="$appearanceGroup" />
-                    <RadioMenuItem fx:id="lightMenuItem" text="%menu.view.appearance.light"
-                        toggleGroup="$appearanceGroup" />
-                    <RadioMenuItem fx:id="darkMenuItem" text="%menu.view.appearance.dark"
-                        toggleGroup="$appearanceGroup" />
+        <VBox>
+            <MenuBar useSystemMenuBar="true">
+                <Menu text="%menu.file">
+                    <MenuItem text="%menu.file.exit" onAction="#handleExit" />
                 </Menu>
-            </Menu>
-            <Menu text="%menu.help">
-                <MenuItem text="%menu.help.about" onAction="#handleAbout" />
-            </Menu>
-        </MenuBar>
+                <Menu text="%menu.pipeline">
+                    <MenuItem text="%menu.pipeline.runAgain" accelerator="F5" onAction="#handleRunAgain" />
+                    <SeparatorMenuItem />
+                    <MenuItem text="%menu.pipeline.copyCode" accelerator="Shortcut+Shift+C" onAction="#handleCopyCode" />
+                    <MenuItem text="%menu.pipeline.copyProgram" onAction="#handleCopyProgram" />
+                </Menu>
+                <Menu text="%menu.view">
+                    <MenuItem text="%menu.view.zoomIn" accelerator="Shortcut+Plus" onAction="#handleZoomIn" />
+                    <MenuItem text="%menu.view.zoomOut" accelerator="Shortcut+Minus" onAction="#handleZoomOut" />
+                    <MenuItem text="%menu.view.zoomReset" accelerator="Shortcut+Digit0" onAction="#handleResetZoom" />
+                    <MenuItem text="%menu.view.fit" accelerator="Shortcut+Digit9" onAction="#handleFit" />
+                    <SeparatorMenuItem />
+                    <Menu text="%menu.view.appearance">
+                        <RadioMenuItem fx:id="systemMenuItem" text="%menu.view.appearance.system"
+                            toggleGroup="$appearanceGroup" />
+                        <RadioMenuItem fx:id="lightMenuItem" text="%menu.view.appearance.light"
+                            toggleGroup="$appearanceGroup" />
+                        <RadioMenuItem fx:id="darkMenuItem" text="%menu.view.appearance.dark"
+                            toggleGroup="$appearanceGroup" />
+                    </Menu>
+                </Menu>
+                <Menu text="%menu.playback">
+                    <MenuItem text="%playback.play" accelerator="F6" onAction="#handlePlay" />
+                    <MenuItem text="%playback.forward" accelerator="F8" onAction="#handleStepForward" />
+                    <MenuItem text="%playback.back" accelerator="F7" onAction="#handleStepBack" />
+                    <SeparatorMenuItem />
+                    <MenuItem text="%playback.start" accelerator="Shift+F7" onAction="#handleToStart" />
+                    <MenuItem text="%playback.end" accelerator="Shift+F8" onAction="#handleToEnd" />
+                </Menu>
+                <Menu text="%menu.help">
+                    <MenuItem text="%menu.help.about" onAction="#handleAbout" />
+                </Menu>
+            </MenuBar>
+            <ToolBar>
+                <Button styleClass="button, icon-button, start-button" accessibleText="%playback.start"
+                    onAction="#handleToStart">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%playback.start" />
+                    </tooltip>
+                </Button>
+                <Button styleClass="button, icon-button, back-button" accessibleText="%playback.back"
+                    onAction="#handleStepBack">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%playback.back" />
+                    </tooltip>
+                </Button>
+                <ToggleButton fx:id="playButton" styleClass="toggle-button, icon-button, play-button" accessibleText="%playback.play"
+                    onAction="#handlePlay">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%playback.play" />
+                    </tooltip>
+                </ToggleButton>
+                <Button styleClass="button, icon-button, forward-button" accessibleText="%playback.forward"
+                    onAction="#handleStepForward">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%playback.forward" />
+                    </tooltip>
+                </Button>
+                <Button styleClass="button, icon-button, end-button" accessibleText="%playback.end"
+                    onAction="#handleToEnd">
+                    <graphic>
+                        <Region styleClass="toolbar-icon" />
+                    </graphic>
+                    <tooltip>
+                        <Tooltip text="%playback.end" />
+                    </tooltip>
+                </Button>
+                <Label fx:id="stepLabel" styleClass="step-label" />
+                <Slider fx:id="stepSlider" blockIncrement="1" prefWidth="240" accessibleText="%playback.slider" />
+                <Label text="%playback.speed" labelFor="$speedBox" />
+                <ComboBox fx:id="speedBox" />
+                <Separator />
+                <HBox styleClass="segments">
+                    <ToggleButton fx:id="sequentialButton" text="%mode.sequential" styleClass="toggle-button, left-pill" />
+                    <ToggleButton fx:id="parallelButton" text="%mode.parallel" styleClass="toggle-button, right-pill" />
+                </HBox>
+                <Button fx:id="runAgainButton" text="%mode.runAgain" onAction="#handleRunAgain" />
+            </ToolBar>
+        </VBox>
     </top>
+
+    <center>
+        <SplitPane orientation="VERTICAL" dividerPositions="0.78">
+            <BorderPane>
+                <center>
+                    <DiagramView fx:id="diagramView" />
+                </center>
+                <bottom>
+                    <Label fx:id="narrationLabel" styleClass="narration" wrapText="true" maxWidth="Infinity" />
+                </bottom>
+            </BorderPane>
+            <SplitPane dividerPositions="0.6" SplitPane.resizableWithParent="false">
+                <BorderPane styleClass="output">
+                    <top>
+                        <HBox styleClass="output-header">
+                            <Label text="%code.title" styleClass="heading" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Button text="%code.copy" onAction="#handleCopyCode" />
+                        </HBox>
+                    </top>
+                    <center>
+                        <ScrollPane fitToWidth="true" styleClass="scroll-pane, output-content">
+                            <VBox fx:id="codeBox" styleClass="code" />
+                        </ScrollPane>
+                    </center>
+                </BorderPane>
+                <BorderPane styleClass="output">
+                    <top>
+                        <HBox styleClass="output-header">
+                            <Label text="%result.title" styleClass="heading" />
+                            <Label fx:id="resultTypeLabel" styleClass="result-type" />
+                        </HBox>
+                    </top>
+                    <center>
+                        <ScrollPane fitToWidth="true" styleClass="scroll-pane, output-content">
+                            <Label fx:id="resultLabel" styleClass="result" wrapText="true" />
+                        </ScrollPane>
+                    </center>
+                </BorderPane>
+            </SplitPane>
+        </SplitPane>
+    </center>
 
     <bottom>
         <HBox styleClass="status-bar">
-            <Label fx:id="statusLabel" text="%status.ready" />
+            <Label fx:id="statusLabel" />
         </HBox>
     </bottom>
 
