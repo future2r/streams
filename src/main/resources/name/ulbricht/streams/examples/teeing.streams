@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="numbers">
+        <parameter name="values">7, 2, 9, 4, 6, 3, 8</parameter>
+    </station>
+    <station operation="teeing">
+        <parameter name="downstream">summing</parameter>
+        <parameter name="secondDownstream">counting</parameter>
+    </station>
+</streams>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="concatWords">
+        <parameter name="values">Kiwi, Mango, Lime</parameter>
+        <parameter name="moreValues">Leek, Carrot, Onion</parameter>
+    </station>
+    <station operation="map">
+        <parameter name="function">upperCase</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

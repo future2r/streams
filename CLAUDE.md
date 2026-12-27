@@ -31,12 +31,19 @@ guessing.
 
 ## Project specifics
 
-- Only `view` and the root package may use JavaFX.
+- Only `view` and the root package may use JavaFX. `model` depends on no other package. `run` records a pipeline as a
+  real stream; `diagram` computes the picture from the recording without drawing it.
+- Elements never overlap in the picture, however many there are: `diagram` reserves the space for the whole run.
 - MVVM: `MainViewModel` holds all state and commands and needs no running JavaFX; `MainViewController` only binds and
   forwards. The UI is built in FXML where possible, in Java only what is drawn or computed.
 - Colors are defined only in `MainView.css` (dark in the media query).
 - Every text exists in `messages.properties` (English) and `messages_de.properties` (German); `MessagesTest` checks
   the keys.
 - Tests need no display: JavaFX runs headless (`test.jvm.options`).
+- UI without a window: `mvnw test -Dtest=MainViewTest` with `-Dscreenshots=target/screenshots` (every example, light in
+  English and dark in German) or `-Dscreenshot=docs/screenshot.png` (the picture of the README; render it again after a
+  visible change).
+- Examples (`examples/` in the resources) are files of the application: every one needs an entry in `Example` and a
+  title, and has to fit into the window.
 - Icons (PNG/ICO/ICNS) are never edited by hand: change `tools/IconGenerator.java`, run
   `java tools/IconGenerator.java` and commit its output.

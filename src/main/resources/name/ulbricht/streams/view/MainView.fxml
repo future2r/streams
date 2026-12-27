@@ -5,6 +5,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Menu?>
 <?import javafx.scene.control.MenuBar?>
+<?import javafx.scene.control.MenuButton?>
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.RadioMenuItem?>
 <?import javafx.scene.control.ScrollPane?>
@@ -63,6 +64,7 @@
                     <MenuItem text="%menu.pipeline.copyCode" accelerator="Shortcut+Shift+C" onAction="#handleCopyCode" />
                     <MenuItem text="%menu.pipeline.copyProgram" onAction="#handleCopyProgram" />
                 </Menu>
+                <Menu fx:id="examplesMenu" text="%menu.examples" />
                 <Menu text="%menu.view">
                     <MenuItem text="%menu.view.zoomIn" accelerator="Shortcut+Plus" onAction="#handleZoomIn" />
                     <MenuItem text="%menu.view.zoomOut" accelerator="Shortcut+Minus" onAction="#handleZoomOut" />
@@ -146,6 +148,8 @@
                     <ToggleButton fx:id="parallelButton" text="%mode.parallel" styleClass="toggle-button, right-pill" />
                 </HBox>
                 <Button fx:id="runAgainButton" text="%mode.runAgain" onAction="#handleRunAgain" />
+                <Separator />
+                <MenuButton fx:id="examplesButton" text="%toolbar.examples" />
             </ToolBar>
         </VBox>
     </top>

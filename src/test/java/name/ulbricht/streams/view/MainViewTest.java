@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 import javafx.application.ColorScheme;
 import javafx.css.PseudoClass;
@@ -15,10 +14,13 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.image.WritableImage;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
+import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
@@ -177,12 +180,10 @@ class MainViewTest {
         final var window = Window.open();
         final var view = window.<DiagramView>control("diagramView");
         Fx.run(() -> {
-            window.scene().getRoot().applyCss();
-            window.scene().getRoot().layout();
+            window.layout();
             for (var step = 0; step <= window.viewModel().stepCountProperty().get(); step++) {
                 window.viewModel().stepProperty().set(step);
-                window.scene().getRoot().applyCss();
-                window.scene().getRoot().layout();
+                window.layout();
                 view.lookupAll(".text").forEach(text ->
                         assertFalse(((Text) text).getText().endsWith("..."), ((Text) text).getText()));
             }
@@ -200,13 +201,11 @@ class MainViewTest {
         stations.add(new Station(Operation.TO_LIST));
 
         Fx.run(() -> {
-            window.scene().getRoot().applyCss();
-            window.scene().getRoot().layout();
+            window.layout();
             window.viewModel().setPipeline(new Pipeline(stations, false));
             for (var step = 0; step < 40; step++) {
                 window.viewModel().stepForward();
-                window.scene().getRoot().applyCss();
-                window.scene().getRoot().layout();
+                window.layout();
                 final var current = view.lookupAll(".station").stream().filter(station ->
                         station.getPseudoClassStates().contains(PseudoClass.getPseudoClass("current"))).findFirst()
                         .orElseThrow();
@@ -224,38 +223,57 @@ class MainViewTest {
                 Fx.call(() -> List.copyOf(new AboutPane(AboutInfo.ofRuntime()).getStylesheets())));
     }
 
-    /// Renders a pipeline at a step: `mvnw test -Dtest=MainViewTest -Dscreenshots=target/screenshots`.
+    @Test
+    void theExamplesFitIntoTheWindow() throws Exception {
+        final var window = Window.open();
+        final var view = window.<DiagramView>control("diagramView");
+        final var items = window.<MenuButton>control("examplesButton").getItems().stream()
+                .filter(item -> !(item instanceof SeparatorMenuItem)).toList();
+        assertEquals(Example.values().length, items.size());
+        for (final var item : items) {
+            Fx.run(() -> {
+                item.fire();
+                window.layout();
+            });
+            final var zoom = window.viewModel().zoomProperty().get();
+            final var space = view.getViewportBounds();
+            assertTrue(view.getDiagram().width() * zoom <= space.getWidth() + 1
+                    && view.getDiagram().height() * zoom <= space.getHeight() + 1, item.getText());
+        }
+    }
+
+    /// Renders the examples: `mvnw test -Dtest=MainViewTest -Dscreenshots=target/screenshots`.
     @Test
     @EnabledIfSystemProperty(named = "screenshots", matches = ".+")
-    void renderPipelines() throws Exception {
-        final var pipelines = Map.of(
-                "simple", new MainViewModel(new TestDialogs()).getPipeline(),
-                "flat", new Pipeline(new Station(Operation.PERSONS), new Station(Operation.FLAT_MAP)
-                        .with(Parameter.FUNCTION, "pets"), new Station(Operation.FILTER)
-                        .with(Parameter.FUNCTION, "isSpecies").with(Parameter.ARGUMENT, "CAT"),
-                        new Station(Operation.TO_LIST)),
-                "groups", new Pipeline(new Station(Operation.CONCAT_WORDS),
-                        new Station(Operation.MAP).with(Parameter.FUNCTION, "upperCase"),
-                        new Station(Operation.GROUPING_BY).with(Parameter.FUNCTION, "length")),
-                "parallel", new Pipeline(List.of(new Station(Operation.RANGE).with(Parameter.TO, "17"),
-                        new Station(Operation.FILTER), new Station(Operation.MAP), new Station(Operation.REDUCE)),
-                        true));
-        for (final var entry : pipelines.entrySet()) {
+    void renderExamples() throws Exception {
+        for (final var example : Example.values()) {
             for (final var dark : List.of(false, true)) {
                 Locale.setDefault(dark ? Locale.GERMANY : Locale.US);
-                final var window = Window.open();
-                final var image = Fx.call(() -> {
-                    window.viewModel().appearanceProperty().set(dark ? Appearance.DARK : Appearance.LIGHT);
-                    window.viewModel().setPipeline(entry.getValue());
-                    window.viewModel().selectedProperty().set(1);
-                    window.viewModel().stepProperty().set(window.viewModel().stepCountProperty().get() * 3 / 5);
-                    return window.scene().snapshot(null);
-                });
-                Fx.write(image, Path.of(System.getProperty("screenshots"),
-                        entry.getKey() + (dark ? "-dark.png" : ".png")));
+                Fx.write(render(example, dark), Path.of(System.getProperty("screenshots"),
+                        example.id() + (dark ? "-dark.png" : ".png")));
             }
         }
         Locale.setDefault(Locale.US);
+    }
+
+    /// Renders the picture of the README: `mvnw test -Dtest=MainViewTest -Dscreenshot=docs/screenshot.png`.
+    @Test
+    @EnabledIfSystemProperty(named = "screenshot", matches = ".+")
+    void renderReadmePicture() throws Exception {
+        Fx.write(render(Example.PETS, false), Path.of(System.getProperty("screenshot")));
+    }
+
+    private static WritableImage render(final Example example, final boolean dark) throws Exception {
+        final var window = Window.open();
+        return Fx.call(() -> {
+            final var viewModel = window.viewModel();
+            viewModel.appearanceProperty().set(dark ? Appearance.DARK : Appearance.LIGHT);
+            viewModel.setPipeline(example.load());
+            viewModel.selectedProperty().set(1);
+            viewModel.stepProperty().set(viewModel.stepCountProperty().get() * 3 / 5);
+            window.layout();
+            return window.scene().snapshot(null);
+        });
     }
 
     /// The content of a main window.
@@ -266,6 +284,14 @@ class MainViewTest {
                 final var loader = MainView.load();
                 return new Window(loader, new Scene(loader.<Parent>getRoot(), WIDTH, HEIGHT));
             });
+        }
+
+        void layout() {
+            // the second pass adapts the picture to the size it got in the first one
+            for (var pass = 0; pass < 2; pass++) {
+                this.scene.getRoot().applyCss();
+                this.scene.getRoot().layout();
+            }
         }
 
         MainViewModel viewModel() {

@@ -29,11 +29,11 @@ import name.ulbricht.streams.diagram.Narration;
 import name.ulbricht.streams.diagram.ValueTexts;
 import name.ulbricht.streams.edit.Editor;
 import name.ulbricht.streams.edit.History;
+import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
-import name.ulbricht.streams.model.Station;
 import name.ulbricht.streams.model.Values;
 import name.ulbricht.streams.run.Recorder;
 import name.ulbricht.streams.run.Recording;
@@ -52,6 +52,9 @@ public final class MainViewModel {
     private static final double MIN_ZOOM = 0.4;
     private static final double MAX_ZOOM = 2.5;
     private static final double ZOOM_FACTOR = 1.15;
+
+    /// The smallest scale that is chosen without the user, so that the texts stay readable.
+    private static final double MIN_ADAPTED_ZOOM = 0.7;
 
     /// The length of the shown result; the rest is cut off.
     private static final int MAX_RESULT_LENGTH = 3000;
@@ -74,6 +77,9 @@ public final class MainViewModel {
             new SimpleObjectProperty<>(this, "appearance", Settings.DEFAULTS.appearance());
     private final ObjectProperty<Speed> speed = new SimpleObjectProperty<>(this, "speed", Settings.DEFAULTS.speed());
     private final Zoom zoom = new Zoom();
+
+    /// Whether the scale follows the space there is. It does until the user chooses one.
+    private boolean zoomAdapting;
     private final ReadOnlyObjectWrapper<Run> run =
             new ReadOnlyObjectWrapper<>(this, "run", Run.of(new Pipeline(List.of(), false)));
     private final BooleanProperty parallel = new SimpleBooleanProperty(this, "parallel");
@@ -120,9 +126,7 @@ public final class MainViewModel {
         this.step.subscribe(this::updateStep);
         this.selected.subscribe(this::updateSelection);
         this.selected.subscribe(this.history::endTopic);
-        setPipeline(new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.FILTER),
-                new Station(Operation.MAP), new Station(Operation.SORTED).with(Parameter.DESCENDING, "true"),
-                new Station(Operation.LIMIT).with(Parameter.COUNT, "2"), new Station(Operation.TO_LIST)));
+        setPipeline(Example.FIRST_STEPS.load());
         this.files = new FileViewModel(this, dialogs);
     }
 
@@ -224,7 +228,7 @@ public final class MainViewModel {
         return this.narration.getReadOnlyProperty();
     }
 
-    /// The result of the steps so far.
+    /// The result of the steps so far, or what they have printed.
     ///
     /// @return the property, empty if there is none
     public ReadOnlyStringProperty resultProperty() {
@@ -301,6 +305,7 @@ public final class MainViewModel {
         this.selected.set(NONE);
         this.step.set(0);
         this.history.clear();
+        this.zoomAdapting = true;
         show(pipeline);
     }
 
@@ -410,16 +415,19 @@ public final class MainViewModel {
 
     /// Enlarges the picture.
     public void zoomIn() {
+        this.zoomAdapting = false;
         this.zoom.set(this.zoom.get() * ZOOM_FACTOR);
     }
 
     /// Reduces the picture.
     public void zoomOut() {
+        this.zoomAdapting = false;
         this.zoom.set(this.zoom.get() / ZOOM_FACTOR);
     }
 
     /// Shows the picture in its original size.
     public void resetZoom() {
+        this.zoomAdapting = false;
         this.zoom.set(1);
     }
 
@@ -427,7 +435,18 @@ public final class MainViewModel {
     ///
     /// @param scale the scale; a limit replaces a value beyond it
     public void zoomTo(final double scale) {
+        this.zoomAdapting = false;
         this.zoom.set(scale);
+    }
+
+    /// Adapts the size of the picture to the space there is, unless the user has chosen a size since the pipeline was
+    /// opened. The picture is not enlarged and not made unreadable.
+    ///
+    /// @param scale the scale at which the whole picture is visible
+    public void adaptZoom(final double scale) {
+        if (this.zoomAdapting) {
+            this.zoom.set(Math.clamp(scale, MIN_ADAPTED_ZOOM, 1));
+        }
     }
 
     /// Copies the shown code.
@@ -525,8 +544,17 @@ public final class MainViewModel {
         this.currentLine.set(count == 0 ? NONE
                 : this.currentStation.get() + JavaCode.of(getPipeline()).before().size());
         this.narration.set(recording.map(value -> Narration.of(value, count)).orElseGet(this::problemText));
-        this.result.set(recording.flatMap(value -> Snapshot.of(value, count).result())
-                .map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).orElse(""));
+        this.result.set(recording.map(value -> resultText(value, count)).orElse(""));
+    }
+
+    private static String resultText(final Recording recording, final int count) {
+        final var snapshot = Snapshot.of(recording, count);
+        if (recording.pipeline().terminal().filter(station -> station.operation() == Operation.FOR_EACH).isPresent()) {
+            // it has no result, but a line for every element it prints
+            return snapshot.collected().stream().map(token -> ValueTexts.shortText(token.value()))
+                    .collect(Collectors.joining("\n"));
+        }
+        return snapshot.result().map(value -> ValueTexts.text(value, MAX_RESULT_LENGTH)).orElse("");
     }
 
     private String problemText() {

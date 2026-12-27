@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="words">
+        <parameter name="values">Lime, Kiwi, Leek, Mango</parameter>
+    </station>
+    <station operation="toMap">
+        <parameter name="function">firstLetter</parameter>
+        <parameter name="argument"></parameter>
+        <parameter name="valueFunction">identity</parameter>
+    </station>
+</streams>

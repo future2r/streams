@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="textFile">
+        <parameter name="path"></parameter>
+    </station>
+    <station operation="filter">
+        <parameter name="function">notBlank</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="flatMap">
+        <parameter name="function">words</parameter>
+    </station>
+    <station operation="groupingBy">
+        <parameter name="function">length</parameter>
+        <parameter name="argument"></parameter>
+        <parameter name="downstreamFunction">identity</parameter>
+        <parameter name="downstream">counting</parameter>
+    </station>
+</streams>

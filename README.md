@@ -4,6 +4,8 @@ A desktop application that shows how Java streams work, step by step, with Java 
 together from a source, intermediate operations and a terminal operation. The application runs it as a real stream,
 records what every element does and plays that back.
 
+![Streams: the main window](docs/screenshot.png)
+
 ## Requirements
 
 JDK 27 as `JAVA_HOME` (Maven runs on it) and as a toolchain in `~/.m2/toolchains.xml` (compiling, tests, running and

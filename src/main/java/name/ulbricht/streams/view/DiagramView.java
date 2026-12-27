@@ -101,16 +101,28 @@ public final class DiagramView extends ScrollPane {
         newViewModel.runProperty().subscribe(run -> {
             this.layout = new DiagramLayout(run.pipeline(), run.analysis(), run.recording(), this::width);
             show();
+            adaptZoom();
         });
+        viewportBoundsProperty().subscribe(this::adaptZoom);
         newViewModel.stepProperty().subscribe(this::show);
         newViewModel.selectedProperty().subscribe(this::show);
     }
 
     /// Chooses the scale so that the whole picture is visible, but does not enlarge it.
     void fit() {
+        this.viewModel.zoomTo(Math.min(1, fittingScale()));
+    }
+
+    private void adaptZoom() {
+        // before the first layout, there is no size to adapt to
+        if (getViewportBounds().getWidth() > 0) {
+            this.viewModel.adaptZoom(fittingScale());
+        }
+    }
+
+    private double fittingScale() {
         final var visible = getViewportBounds();
-        this.viewModel.zoomTo(Math.min(1, Math.min(visible.getWidth() / this.diagram.width(),
-                visible.getHeight() / this.diagram.height())));
+        return Math.min(visible.getWidth() / this.diagram.width(), visible.getHeight() / this.diagram.height());
     }
 
     /// Returns what is shown.

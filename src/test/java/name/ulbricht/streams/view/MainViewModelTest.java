@@ -197,6 +197,32 @@ class MainViewModelTest {
     }
 
     @Test
+    void whatIsPrintedIsShown() {
+        this.viewModel.setPipeline(new Pipeline(new Station(Operation.NUMBERS).with(Parameter.VALUES, "4, 7"),
+                new Station(Operation.FOR_EACH)));
+        assertEquals("", this.viewModel.resultProperty().get());
+        this.viewModel.toEnd();
+        assertEquals("4\n7", this.viewModel.resultProperty().get());
+    }
+
+    @Test
+    void theZoomFollowsTheWindowUntilTheUserChoosesOne() {
+        this.viewModel.adaptZoom(0.8);
+        assertEquals(0.8, this.viewModel.zoomProperty().get());
+        this.viewModel.adaptZoom(0.1);
+        assertEquals(0.7, this.viewModel.zoomProperty().get());
+        this.viewModel.adaptZoom(3);
+        assertEquals(1, this.viewModel.zoomProperty().get());
+
+        this.viewModel.zoomIn();
+        this.viewModel.adaptZoom(0.8);
+        assertEquals(1.15, this.viewModel.zoomProperty().get());
+        this.viewModel.setPipeline(NUMBERS);
+        this.viewModel.adaptZoom(0.8);
+        assertEquals(0.8, this.viewModel.zoomProperty().get());
+    }
+
+    @Test
     void theZoomHasLimits() {
         for (var i = 0; i < 50; i++) {
             this.viewModel.zoomIn();

@@ -1,5 +1,7 @@
 package name.ulbricht.streams.view;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import javafx.animation.Animation;
@@ -14,8 +16,10 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
+import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Slider;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.BorderPane;
@@ -25,6 +29,7 @@ import javafx.util.Duration;
 import javafx.util.StringConverter;
 
 import name.ulbricht.streams.Messages;
+import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.settings.Appearance;
 import name.ulbricht.streams.settings.Settings;
 import name.ulbricht.streams.settings.Speed;
@@ -39,6 +44,10 @@ public final class MainViewController {
     private BorderPane rootPane;
     @FXML
     private Menu recentMenu;
+    @FXML
+    private Menu examplesMenu;
+    @FXML
+    private MenuButton examplesButton;
     @FXML
     private MenuItem undoMenuItem;
     @FXML
@@ -261,6 +270,25 @@ public final class MainViewController {
         this.moveBackMenuItem.disableProperty().bind(this.viewModel.movableBackProperty().not());
         this.moveForwardMenuItem.disableProperty().bind(this.viewModel.movableForwardProperty().not());
         this.viewModel.files().getRecentFiles().subscribe(this::showRecentFiles);
+        this.examplesMenu.getItems().setAll(exampleItems());
+        this.examplesButton.getItems().setAll(exampleItems());
+    }
+
+    /// Creates an entry for each example, with a line between the topics.
+    private List<MenuItem> exampleItems() {
+        final var items = new ArrayList<MenuItem>();
+        var topic = Example.Topic.BASICS;
+        for (final var example : Example.values()) {
+            if (example.topic() != topic) {
+                items.add(new SeparatorMenuItem());
+                topic = example.topic();
+            }
+            final var item = new MenuItem(Messages.format("example." + example.id()));
+            item.setMnemonicParsing(false);
+            item.setOnAction(_ -> this.viewModel.files().openExample(example));
+            items.add(item);
+        }
+        return items;
     }
 
     private void showRecentFiles() {
@@ -330,6 +358,7 @@ public final class MainViewController {
         this.parallelButton.setOnAction(_ -> selectMode(true));
         this.sequentialButton.setOnAction(_ -> selectMode(false));
         this.runAgainButton.visibleProperty().bind(this.viewModel.parallelProperty());
+        this.runAgainButton.managedProperty().bind(this.runAgainButton.visibleProperty());
     }
 
     private void selectMode(final boolean parallel) {

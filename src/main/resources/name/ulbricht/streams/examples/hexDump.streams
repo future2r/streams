@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="binaryFile">
+        <parameter name="path"></parameter>
+    </station>
+    <station operation="windowFixed">
+        <parameter name="size">16</parameter>
+    </station>
+    <station operation="map">
+        <parameter name="function">hexLine</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="forEach">
+    </station>
+</streams>

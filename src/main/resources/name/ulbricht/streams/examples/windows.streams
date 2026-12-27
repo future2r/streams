@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="range">
+        <parameter name="from">1</parameter>
+        <parameter name="to">11</parameter>
+    </station>
+    <station operation="windowFixed">
+        <parameter name="size">3</parameter>
+    </station>
+    <station operation="map">
+        <parameter name="function">sumOf</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

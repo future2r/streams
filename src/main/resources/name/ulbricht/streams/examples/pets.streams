@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="persons">
+    </station>
+    <station operation="flatMap">
+        <parameter name="function">pets</parameter>
+    </station>
+    <station operation="filter">
+        <parameter name="function">isSpecies</parameter>
+        <parameter name="argument">CAT</parameter>
+    </station>
+    <station operation="map">
+        <parameter name="function">petName</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

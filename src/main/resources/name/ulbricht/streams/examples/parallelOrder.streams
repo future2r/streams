@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="true">
+    <station operation="range">
+        <parameter name="from">1</parameter>
+        <parameter name="to">13</parameter>
+    </station>
+    <station operation="map">
+        <parameter name="function">square</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="forEach">
+    </station>
+</streams>

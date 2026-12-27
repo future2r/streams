@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="range">
+        <parameter name="from">1</parameter>
+        <parameter name="to">11</parameter>
+    </station>
+    <station operation="scan">
+        <parameter name="function">sum</parameter>
+    </station>
+    <station operation="takeWhile">
+        <parameter name="function">lessThan</parameter>
+        <parameter name="argument">20</parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

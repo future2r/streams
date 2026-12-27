@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="persons">
+    </station>
+    <station operation="partitioningBy">
+        <parameter name="function">ageAtLeast</parameter>
+        <parameter name="argument">18</parameter>
+        <parameter name="downstreamFunction">personName</parameter>
+        <parameter name="downstream">joining</parameter>
+    </station>
+</streams>

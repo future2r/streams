@@ -20,6 +20,7 @@ import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.io.FormatException;
 import name.ulbricht.streams.io.PipelineReader;
 import name.ulbricht.streams.io.PipelineWriter;
+import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.settings.Settings;
 
@@ -35,9 +36,12 @@ public final class FileViewModel {
     private final ReadOnlyBooleanWrapper dirty = new ReadOnlyBooleanWrapper(this, "dirty");
     private final ObservableList<Path> recentFiles = FXCollections.observableArrayList();
     private Optional<Path> file = Optional.empty();
+
+    /// What is shown while there is no file; empty for a pipeline of the user.
+    private Optional<Example> example = Optional.of(Example.FIRST_STEPS);
     private Pipeline savedPipeline;
 
-    /// Creates the state of a pipeline without a file.
+    /// Creates the state of the first example.
     ///
     /// @param main    holds the pipeline
     /// @param dialogs asks the user
@@ -79,6 +83,7 @@ public final class FileViewModel {
     /// Starts an empty pipeline, after asking whether to save the changes.
     public void newPipeline() {
         if (confirmClose()) {
+            this.example = Optional.empty();
             show(new Pipeline(), Optional.empty());
         }
     }
@@ -87,6 +92,16 @@ public final class FileViewModel {
     public void open() {
         if (confirmClose()) {
             this.dialogs.chooseFileToOpen().ifPresent(this::load);
+        }
+    }
+
+    /// Shows an example, after asking whether to save the changes. It is saved in a file of its own.
+    ///
+    /// @param chosen the example
+    public void openExample(final Example chosen) {
+        if (confirmClose()) {
+            this.example = Optional.of(chosen);
+            show(chosen.load(), Optional.empty());
         }
     }
 
@@ -194,7 +209,8 @@ public final class FileViewModel {
 
     private String name() {
         final var name = this.file.map(path -> path.getFileName().toString())
-                .orElseGet(() -> Messages.format("file.untitled"));
+                .orElseGet(() -> this.example.map(shown -> Messages.format("example." + shown.id()))
+                        .orElseGet(() -> Messages.format("file.untitled")));
         return name.endsWith(EXTENSION) ? name.substring(0, name.length() - EXTENSION.length()) : name;
     }
 

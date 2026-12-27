@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="words">
+        <parameter name="values">Kiwi, Mango, Papaya, Banana, Lime</parameter>
+    </station>
+    <station operation="mapConcurrent">
+        <parameter name="size">3</parameter>
+        <parameter name="function">upperCase</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

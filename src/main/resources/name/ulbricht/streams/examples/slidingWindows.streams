@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="numbers">
+        <parameter name="values">7, 2, 9, 4, 6, 3, 8</parameter>
+    </station>
+    <station operation="windowSliding">
+        <parameter name="size">3</parameter>
+    </station>
+    <station operation="map">
+        <parameter name="function">sumOf</parameter>
+        <parameter name="argument"></parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

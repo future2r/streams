@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="words">
+        <parameter name="values">Kiwi, Papaya, Kiwi, Fig, Papaya, Mango</parameter>
+    </station>
+    <station operation="distinct">
+    </station>
+    <station operation="sorted">
+        <parameter name="function">length</parameter>
+        <parameter name="argument"></parameter>
+        <parameter name="descending">false</parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>

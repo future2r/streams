@@ -8,6 +8,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import name.ulbricht.streams.Messages;
+import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.settings.Settings;
@@ -55,6 +57,23 @@ class FileViewModelTest {
         assertTrue(this.files.saveAs());
         assertEquals("other", Files.readString(other));
         assertTrue(Files.exists(this.folder.resolve("a")));
+    }
+
+    @Test
+    void anExampleIsNotOverwritten() {
+        this.files.openExample(Example.GROUPING);
+        assertEquals(Example.GROUPING.load(), this.main.getPipeline());
+        assertFalse(this.files.dirtyProperty().get());
+        assertTrue(this.files.titleProperty().get().startsWith(Messages.format("example.grouping")));
+
+        this.main.add(Operation.COUNT);
+        this.files.openExample(Example.PETS);
+        assertEquals(1, this.dialogs.questions());
+        assertTrue(this.files.titleProperty().get().startsWith(Messages.format("example.grouping") + "*"));
+
+        this.dialogs.answer(Dialogs.Answer.DISCARD);
+        this.files.newPipeline();
+        assertTrue(this.files.titleProperty().get().startsWith(Messages.format("file.untitled")));
     }
 
     @Test

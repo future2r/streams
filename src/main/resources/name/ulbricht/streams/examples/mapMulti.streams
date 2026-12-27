@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<streams version="1" parallel="false">
+    <station operation="numbers">
+        <parameter name="values">3, 0, 1, 4</parameter>
+    </station>
+    <station operation="mapMulti">
+        <parameter name="function">upTo</parameter>
+    </station>
+    <station operation="toList">
+    </station>
+</streams>
