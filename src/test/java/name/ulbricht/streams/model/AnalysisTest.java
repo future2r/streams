@@ -1,0 +1,125 @@
+package name.ulbricht.streams.model;
+
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AnalysisTest {
+
+    private static final Station NUMBERS = new Station(Operation.NUMBERS);
+    private static final Station RANGE = new Station(Operation.RANGE);
+
+    @Test
+    void typesFollowTheStations() {
+        final var analysis = Analysis.of(new Pipeline(new Station(Operation.PERSONS),
+                function(Operation.MAP, "personPets"), function(Operation.FLAT_MAP, "elements"),
+                function(Operation.MAP, "petName"),
+                new Station(Operation.TO_LIST)));
+
+        assertTrue(analysis.isRunnable());
+        assertEquals(List.of("Person", "List<Pet>", "Pet", "String"), analysis.stations().stream()
+                .flatMap(finding -> finding.output().stream()).map(ValueType::javaName).toList());
+        assertTrue(analysis.stations().getLast().output().isEmpty());
+    }
+
+    @Test
+    void onlyTheFirstWrongStationIsReported() {
+        final var analysis = Analysis.of(new Pipeline(NUMBERS, function(Operation.FILTER, "startsWith"),
+                function(Operation.MAP, "length"), new Station(Operation.TO_LIST)));
+
+        assertFalse(analysis.isRunnable());
+        assertEquals(Optional.of(new Problem(Problem.Kind.WRONG_TYPE, Optional.of(Parameter.FUNCTION))),
+                analysis.stations().get(1).problem());
+        assertEquals(1, analysis.stations().stream().filter(finding -> finding.problem().isPresent()).count());
+    }
+
+    @Test
+    void invalidValuesAreReported() {
+        assertEquals(Parameter.VALUES, invalid(NUMBERS.with(Parameter.VALUES, "1, x")));
+        assertEquals(Parameter.TO, invalid(RANGE.with(Parameter.TO, "")));
+        assertEquals(Parameter.COUNT, invalid(NUMBERS, new Station(Operation.LIMIT).with(Parameter.COUNT, "-1")));
+        assertEquals(Parameter.FUNCTION, invalid(NUMBERS, function(Operation.MAP, "even")));
+        assertEquals(Parameter.ARGUMENT, invalid(NUMBERS,
+                function(Operation.FILTER, "greaterThan").with(Parameter.ARGUMENT, "many")));
+    }
+
+    @Test
+    void aKeyNeedsANaturalOrder() {
+        final var persons = new Station(Operation.PERSONS);
+        assertFalse(Analysis.of(new Pipeline(persons, new Station(Operation.SORTED))).isRunnable());
+        assertTrue(Analysis.of(new Pipeline(persons, function(Operation.SORTED, "personAge"))).isRunnable());
+        assertFalse(Analysis.of(new Pipeline(function(Operation.ITERATE, "toHex"))).isRunnable());
+    }
+
+    @Test
+    void aPipelineNeedsASourceButNoTerminalOperation() {
+        assertTrue(Analysis.of(new Pipeline(NUMBERS)).isRunnable());
+        assertFalse(Analysis.of(new Pipeline()).isRunnable());
+        final var analysis = Analysis.of(new Pipeline(new Station(Operation.DISTINCT)));
+        assertEquals(Problem.Kind.NO_SOURCE, analysis.stations().getFirst().problem().orElseThrow().kind());
+    }
+
+    @Test
+    void characteristicsAreThoseOfTheRealStream() {
+        final var streams = Map.<List<Station>, Stream<Integer>>ofEntries(
+                Map.entry(List.of(NUMBERS), Stream.of(1, 2, 3)),
+                Map.entry(List.of(RANGE), IntStream.range(1, 11).boxed()),
+                Map.entry(List.of(new Station(Operation.ITERATE)), Stream.iterate(1, x -> x + 1)),
+                Map.entry(List.of(new Station(Operation.CONCAT_NUMBERS)), Stream.concat(Stream.of(1), Stream.of(2))),
+                Map.entry(List.of(RANGE, new Station(Operation.FILTER)),
+                        IntStream.range(1, 11).boxed().filter(x -> x % 2 == 0)),
+                Map.entry(List.of(RANGE, new Station(Operation.MAP)), IntStream.range(1, 11).boxed().map(x -> x * x)),
+                Map.entry(List.of(RANGE, new Station(Operation.FLAT_MAP)),
+                        IntStream.range(1, 11).boxed().flatMap(Stream::of)),
+                Map.entry(List.of(RANGE, new Station(Operation.MAP_MULTI)),
+                        IntStream.range(1, 11).boxed().<Integer>mapMulti((x, sink) -> sink.accept(x))),
+                Map.entry(List.of(RANGE, new Station(Operation.PEEK)), IntStream.range(1, 11).boxed().peek(_ -> { })),
+                Map.entry(List.of(NUMBERS, new Station(Operation.DISTINCT)), Stream.of(1, 2, 3).distinct()),
+                Map.entry(List.of(NUMBERS, new Station(Operation.SORTED)), Stream.of(1, 2, 3).sorted()),
+                Map.entry(List.of(RANGE, new Station(Operation.SORTED).with(Parameter.DESCENDING, "true")),
+                        IntStream.range(1, 11).boxed().sorted(Comparator.reverseOrder())),
+                Map.entry(List.of(RANGE, new Station(Operation.LIMIT)), IntStream.range(1, 11).boxed().limit(3)),
+                Map.entry(List.of(RANGE, new Station(Operation.SKIP)), IntStream.range(1, 11).boxed().skip(2)),
+                Map.entry(List.of(RANGE, new Station(Operation.TAKE_WHILE)),
+                        IntStream.range(1, 11).boxed().takeWhile(x -> x < 5)),
+                Map.entry(List.of(RANGE, new Station(Operation.DROP_WHILE)),
+                        IntStream.range(1, 11).boxed().dropWhile(x -> x < 5)));
+
+        streams.forEach((stations, stream) -> assertEquals(characteristicsOf(stream.spliterator()),
+                Analysis.of(new Pipeline(stations)).stations().getLast().characteristics(), stations.toString()));
+    }
+
+    private static Set<Characteristic> characteristicsOf(final Spliterator<?> spliterator) {
+        final var characteristics = EnumSet.noneOf(Characteristic.class);
+        Map.of(Characteristic.ORDERED, Spliterator.ORDERED, Characteristic.SIZED, Spliterator.SIZED,
+                Characteristic.SORTED, Spliterator.SORTED, Characteristic.DISTINCT, Spliterator.DISTINCT)
+                .forEach((characteristic, flag) -> {
+                    if (spliterator.hasCharacteristics(flag)) {
+                        characteristics.add(characteristic);
+                    }
+                });
+        return characteristics;
+    }
+
+    private static Station function(final Operation operation, final String id) {
+        return new Station(operation).with(Parameter.FUNCTION, id);
+    }
+
+    private static Parameter invalid(final Station... stations) {
+        final var problem = Analysis.of(new Pipeline(stations)).stations().getLast().problem().orElseThrow();
+        assertEquals(Problem.Kind.INVALID_VALUE, problem.kind());
+        return problem.parameter().orElseThrow();
+    }
+}

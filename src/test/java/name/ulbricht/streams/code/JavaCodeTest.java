@@ -1,0 +1,161 @@
+package name.ulbricht.streams.code;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.spi.ToolProvider;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import name.ulbricht.streams.model.Analysis;
+import name.ulbricht.streams.model.Blocks;
+import name.ulbricht.streams.model.Operation;
+import name.ulbricht.streams.model.Parameter;
+import name.ulbricht.streams.model.Pipeline;
+import name.ulbricht.streams.model.Station;
+import name.ulbricht.streams.model.ValueType;
+import name.ulbricht.streams.run.Recorder;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class JavaCodeTest {
+
+    /// The stations that lead to elements of a type.
+    private static final Map<ValueType, List<Station>> SOURCES = Map.of(
+            ValueType.INTEGER, List.of(new Station(Operation.NUMBERS)),
+            ValueType.STRING, List.of(new Station(Operation.WORDS)),
+            ValueType.PERSON, List.of(new Station(Operation.PERSONS)),
+            ValueType.PET, List.of(new Station(Operation.PERSONS), function(Operation.FLAT_MAP, "pets")),
+            ValueType.listOf(ValueType.PET),
+            List.of(new Station(Operation.PERSONS), function(Operation.MAP, "personPets")));
+
+    @Test
+    void everyStationIsOneLine() {
+        final var pipeline = new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.FILTER),
+                new Station(Operation.SORTED).with(Parameter.DESCENDING, "true"), new Station(Operation.TO_LIST));
+
+        assertEquals("""
+                var result = Stream.of(7, 2, 9, 4, 6, 3, 8)
+                        .filter(x -> x % 2 == 0)
+                        .sorted(Comparator.reverseOrder())
+                        .toList();""", JavaCode.of(pipeline).toString());
+    }
+
+    @Test
+    void withoutResultThereIsNoVariableForIt() {
+        final var source = new Station(Operation.NUMBERS).with(Parameter.VALUES, "");
+        assertEquals("Stream.<Integer>of()\n        .forEach(System.out::println);",
+                JavaCode.of(new Pipeline(source, new Station(Operation.FOR_EACH))).toString());
+        assertEquals("var stream = Stream.<Integer>of();", JavaCode.of(new Pipeline(source)).toString());
+    }
+
+    /// Compiles and runs the code of every operation with every block, and compares it with the recording.
+    @Test
+    void theCodeDoesWhatTheRecordingShows(@TempDir final Path folder) throws Exception {
+        final var pipelines = new LinkedHashMap<String, Pipeline>();
+        for (final var pipeline : allPipelines()) {
+            pipelines.put("Program" + pipelines.size(), pipeline);
+        }
+        final var arguments = new ArrayList<>(List.of("-d", folder.toString(), "-encoding", "UTF-8"));
+        for (final var program : pipelines.entrySet()) {
+            final var file = folder.resolve(program.getKey() + ".java");
+            Files.writeString(file, JavaCode.program(program.getValue()));
+            arguments.add(file.toString());
+        }
+        final var messages = new StringWriter();
+        final var writer = new PrintWriter(messages);
+        final var exitCode = ToolProvider.findFirst("javac").orElseThrow()
+                .run(writer, writer, arguments.toArray(String[]::new));
+        assertEquals(0, exitCode, messages.toString());
+
+        try (var loader = new URLClassLoader(new URL[] {folder.toUri().toURL()})) {
+            for (final var program : pipelines.entrySet()) {
+                final var recording = Recorder.record(program.getValue());
+                final var expected = recording.result().map(result -> result + "\n").orElseGet(() ->
+                        recording.source().stream().map(token -> token.value() + "\n").collect(Collectors.joining()));
+                assertEquals(expected, run(loader.loadClass(program.getKey())),
+                        () -> JavaCode.of(program.getValue()).toString());
+            }
+        }
+    }
+
+    private static List<Pipeline> allPipelines() {
+        final var pipelines = new ArrayList<Pipeline>();
+        final var toList = new Station(Operation.TO_LIST);
+        for (final var operation : Operation.values()) {
+            // it prints the elements in between, which the recording shows in its own way
+            if (operation == Operation.PEEK) {
+                continue;
+            }
+            for (final var station : variants(operation)) {
+                if (operation.isSource()) {
+                    pipelines.add(new Pipeline(List.of(station, new Station(Operation.LIMIT), toList)));
+                    continue;
+                }
+                SOURCES.forEach((type, source) -> {
+                    if (station.function().map(block -> Analysis.accepts(operation, block, type)).orElse(true)) {
+                        final var stations = new ArrayList<>(source);
+                        stations.add(station);
+                        if (!operation.isTerminal()) {
+                            stations.add(toList);
+                        }
+                        if (operation != Operation.FOR_EACH || source.size() == 1) {
+                            pipelines.add(new Pipeline(stations));
+                        }
+                    }
+                });
+            }
+        }
+        assertTrue(pipelines.size() > 100);
+        return pipelines;
+    }
+
+    private static List<Station> variants(final Operation operation) {
+        final var station = new Station(operation);
+        final var variants = operation.functionKind().map(kind -> Blocks.all().stream()
+                .filter(block -> block.kind() == kind)
+                .filter(block -> !operation.isSource() || Analysis.accepts(operation, block, ValueType.INTEGER))
+                .map(block -> station.with(Parameter.FUNCTION, block.id())
+                        .with(Parameter.ARGUMENT, block.defaultArgument()))
+                .toList()).orElseGet(() -> List.of(station));
+        if (operation != Operation.SORTED) {
+            return variants;
+        }
+        final var both = new ArrayList<>(variants);
+        variants.forEach(variant -> both.add(variant.with(Parameter.DESCENDING, "true")));
+        return both;
+    }
+
+    private static Station function(final Operation operation, final String id) {
+        return new Station(operation).with(Parameter.FUNCTION, id);
+    }
+
+    private static String run(final Class<?> program) throws Exception {
+        final var constructor = program.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        final var main = program.getDeclaredMethod("main");
+        main.setAccessible(true);
+        final var output = new ByteArrayOutputStream();
+        final var standard = System.out;
+        System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+        try {
+            main.invoke(constructor.newInstance());
+        } finally {
+            System.setOut(standard);
+        }
+        return output.toString(StandardCharsets.UTF_8).replace("\r\n", "\n");
+    }
+}
