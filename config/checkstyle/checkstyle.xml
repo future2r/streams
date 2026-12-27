@@ -19,6 +19,8 @@
         <property name="ignorePattern" value="^(package|import) "/>
     </module>
 
+    <module name="SuppressWarningsFilter"/>
+
     <module name="TreeWalker">
         <!-- Imports -->
         <module name="AvoidStarImport"/>
@@ -85,5 +87,16 @@
         <module name="VisibilityModifier"/>
         <module name="UpperEll"/>
         <module name="ArrayTypeStyle"/>
+
+        <!-- Size: a switch counts as one decision. Justified exceptions: @SuppressWarnings("checkstyle:...") -->
+        <module name="MethodLength">
+            <property name="max" value="60"/>
+            <property name="countEmpty" value="false"/>
+        </module>
+        <module name="CyclomaticComplexity">
+            <property name="max" value="15"/>
+            <property name="switchBlockAsSingleDecisionPoint" value="true"/>
+        </module>
+        <module name="SuppressWarningsHolder"/>
     </module>
 </module>
