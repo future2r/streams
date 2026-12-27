@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.diagram.Item.Element;
@@ -34,12 +36,49 @@ final class ChainLayout {
     private static final double LINE_PADDING = 12;
     private static final double NOTE_HEIGHT = Canvas.LINE_HEIGHT + 4;
 
+    /// The steps after which an element is below the station.
+    private static final Set<Step.Kind> STAYING = Set.of(Step.Kind.DROP, Step.Kind.HOLD, Step.Kind.CONSUME);
+
+    /// The texts of a station.
+    ///
+    /// @param title    the name of the operation
+    /// @param subtitle its parameters
+    private record Label(String title, String subtitle) {
+
+        static Label of(final Station station) {
+            return new Label(station.operation().javaName(), StationTexts.parameters(station));
+        }
+    }
+
     /// The place of a station.
     ///
+    /// @param label   the texts of the station
     /// @param column  the space for the station and everything below it
     /// @param station the station itself
     /// @param tokens  the elements that are ever below it
-    private record Place(Box column, Box station, List<Token> tokens) {
+    private record Place(Label label, Box column, Box station, List<Token> tokens) {
+    }
+
+    /// What is shown at the moment.
+    ///
+    /// @param count    the number of steps that have been done
+    /// @param step     the last of them, empty at the beginning
+    /// @param snapshot the state after them, empty if the pipeline cannot run
+    /// @param selected the index of the selected station
+    private record Moment(int count, Optional<Step> step, Optional<Snapshot> snapshot, OptionalInt selected) {
+
+        boolean isAt(final int station) {
+            return this.step.filter(done -> done.station() == station).isPresent();
+        }
+
+        boolean isSelected(final int station) {
+            return this.selected.equals(OptionalInt.of(station));
+        }
+
+        /// Returns the id of the element of the current step.
+        OptionalInt token() {
+            return this.step.flatMap(Step::token).stream().mapToInt(Token::id).findFirst();
+        }
     }
 
     private final Pipeline pipeline;
@@ -81,13 +120,9 @@ final class ChainLayout {
             top = (this.inputs.getFirst().station().y() + this.inputs.getLast().station().y()) / 2;
         }
         for (var i = 0; i < this.pipeline.stations().size(); i++) {
-            final var tokens = tokensEverBelow(i);
-            final var stationWidth = stationWidth(this.pipeline.stations().get(i).operation().javaName(),
-                    StationTexts.parameters(this.pipeline.stations().get(i)));
-            final var width = Math.max(Math.max(stationWidth, columnWidth(tokens)), Math.max(
-                    this.measure.width(note(i), TextStyle.SMALL),
-                    this.measure.width(longestHeading(i), TextStyle.SMALL)));
-            final var place = place(left, top, width, stationWidth, tokens, 2 * NOTE_HEIGHT);
+            final var textWidth = this.measure.widest(TextStyle.SMALL, Stream.of(note(i), longestHeading(i)));
+            final var place = place(Label.of(this.pipeline.stations().get(i)), tokensEverBelow(i), left, top,
+                    2 * NOTE_HEIGHT, textWidth);
             this.places.add(place);
             left = place.column().right() + lineWidth(i);
         }
@@ -102,26 +137,35 @@ final class ChainLayout {
             final var tokens = this.withElements ? this.recording.orElseThrow().source() : List.<Token>of();
             final var split = Math.min(first, tokens.size());
             final var own = i == 0 ? tokens.subList(0, split) : tokens.subList(split, tokens.size());
-            final var stationWidth = stationWidth(inputTitle(), inputText(i));
-            final var place = place(Canvas.MARGIN, top, Math.max(stationWidth, columnWidth(own)), stationWidth, own,
-                    Canvas.GAP);
+            final var place = place(inputLabel(i), own, Canvas.MARGIN, top, Canvas.GAP, 0);
             this.inputs.add(place);
             top = place.column().bottom() + Canvas.MARGIN;
         }
     }
 
-    private Place place(final double left, final double top, final double width, final double stationWidth,
-            final List<Token> tokens, final double headerHeight) {
-        final var column = new Box(left, top, width, STATION_HEIGHT + headerHeight
+    /// Reserves the place of a station.
+    ///
+    /// @param label      the texts of the station
+    /// @param tokens     the elements that are ever below it
+    /// @param left       the left edge
+    /// @param top        the upper edge
+    /// @param textHeight the height of the texts between the station and the elements
+    /// @param textWidth  the width of these texts
+    private Place place(final Label label, final List<Token> tokens, final double left, final double top,
+            final double textHeight, final double textWidth) {
+        final var stationWidth = stationWidth(label);
+        final var width = Math.max(Math.max(stationWidth, columnWidth(tokens)), textWidth);
+        final var column = new Box(left, top, width, STATION_HEIGHT + textHeight
                 + new ElementArea(this.measure, width).heightFor(tokens));
         this.bottom = Math.max(this.bottom, column.bottom());
-        return new Place(column, new Box(left + (width - stationWidth) / 2, top, stationWidth, STATION_HEIGHT),
-                List.copyOf(tokens));
+        final var station = new Box(left + (width - stationWidth) / 2, top, stationWidth, STATION_HEIGHT);
+        return new Place(label, column, station, List.copyOf(tokens));
     }
 
-    private double stationWidth(final String title, final String subtitle) {
-        return Math.clamp(Math.max(this.measure.width(title, TextStyle.CODE_TITLE),
-                this.measure.width(subtitle, TextStyle.BODY)) + STATION_PADDING, MIN_STATION_WIDTH, MAX_STATION_WIDTH);
+    private double stationWidth(final Label label) {
+        final var textWidth = Math.max(this.measure.width(label.title(), TextStyle.CODE_TITLE),
+                this.measure.width(label.subtitle(), TextStyle.BODY));
+        return Math.clamp(textWidth + STATION_PADDING, MIN_STATION_WIDTH, MAX_STATION_WIDTH);
     }
 
     private double columnWidth(final List<Token> tokens) {
@@ -131,10 +175,12 @@ final class ChainLayout {
 
     /// Returns the length of the line behind a station.
     private double lineWidth(final int index) {
-        final var widest = this.withElements ? emissionsOf(index).stream().mapToDouble(this.measure::elementWidth)
-                .max().orElse(0) : 0;
-        return 2 * LINE_PADDING + Math.max(widest, Math.max(this.measure.width(typeAfter(index), TextStyle.CODE),
-                this.measure.width(Messages.format("diagram.passed", longestCounter(index)), TextStyle.SMALL)));
+        final var emissions = this.withElements ? emissionsOf(index) : List.<Token>of();
+        final var widest = emissions.stream().mapToDouble(this.measure::elementWidth).max().orElse(0);
+        final var typeWidth = this.measure.width(typeAfter(index), TextStyle.CODE);
+        final var counterWidth = this.measure.width(Messages.format("diagram.passed", longestCounter(index)),
+                TextStyle.SMALL);
+        return 2 * LINE_PADDING + Math.max(widest, Math.max(typeWidth, counterWidth));
     }
 
     /// Returns a number that is as long as the number of elements that leave a station can become.
@@ -160,60 +206,57 @@ final class ChainLayout {
         if (DetailsLayout.isBranching(station.operation())) {
             return List.of();
         }
-        return this.recording.orElseThrow().steps().stream().filter(step -> step.station() == index
-                && (step.kind() == Step.Kind.DROP || step.kind() == Step.Kind.HOLD
-                || step.kind() == Step.Kind.CONSUME)).map(step -> step.token().orElseThrow()).toList();
+        return this.recording.orElseThrow().steps().stream()
+                .filter(step -> step.station() == index && STAYING.contains(step.kind()))
+                .map(step -> step.token().orElseThrow()).toList();
     }
 
     void draw(final Canvas canvas, final int count, final Optional<Snapshot> snapshot, final OptionalInt selected) {
         final var step = count == 0 ? Optional.<Step>empty()
                 : this.recording.map(run -> run.steps().get(count - 1));
-        final var token = step.flatMap(Step::token).stream().mapToInt(Token::id).findFirst();
-        drawInputs(canvas, snapshot, selected);
+        final var moment = new Moment(count, step, snapshot, selected);
+        drawInputs(canvas, moment);
         for (var i = 0; i < this.places.size(); i++) {
-            final var index = i;
-            final var station = this.pipeline.stations().get(i);
             final var place = this.places.get(i);
-            canvas.add(station(canvas, place.station(), i, station.operation().javaName(),
-                    StationTexts.parameters(station), step.filter(done -> done.station() == index).isPresent(),
-                    selected.isPresent() && selected.getAsInt() == i));
+            canvas.add(station(canvas, place, i, moment.isAt(i), moment.isSelected(i)));
             final var column = place.column();
-            canvas.centered(note(i), TextStyle.SMALL, column.x(), place.station().bottom() + 4, column.width(), true);
+            canvas.centered(StyledText.muted(note(i), TextStyle.SMALL), column.x(), place.station().bottom() + 4,
+                    column.width());
             if (this.withElements) {
                 final var state = snapshot.orElseThrow();
-                canvas.centered(heading(i, state), TextStyle.SMALL, column.x(),
-                        place.station().bottom() + 4 + NOTE_HEIGHT, column.width(), false);
-                drawElements(canvas, i, state, token);
+                canvas.centered(StyledText.of(heading(i, state), TextStyle.SMALL), column.x(),
+                        place.station().bottom() + 4 + NOTE_HEIGHT, column.width());
+                drawElements(canvas, i, state, moment.token());
             }
             if (i + 1 < this.places.size()) {
-                drawLine(canvas, i, count, snapshot, step);
+                drawLine(canvas, i, moment);
             }
         }
     }
 
-    private void drawInputs(final Canvas canvas, final Optional<Snapshot> snapshot, final OptionalInt selected) {
-        for (var i = 0; i < this.inputs.size(); i++) {
-            final var place = this.inputs.get(i);
+    private void drawInputs(final Canvas canvas, final Moment moment) {
+        for (final var place : this.inputs) {
             final var concat = this.places.getFirst().station();
-            canvas.add(new Item.Connection(place.station().right(), place.station().centerY(), concat.x(),
-                    concat.centerY(), true, true));
-            canvas.add(station(canvas, place.station(), 0, inputTitle(), inputText(i), false,
-                    selected.isPresent() && selected.getAsInt() == 0));
-            if (snapshot.isPresent()) {
-                drawSource(canvas, place, place.station().bottom() + Canvas.GAP,
-                        snapshot.get().stations().getFirst().passed());
-            }
+            canvas.add(Item.Connection.curvedArrow(place.station().right(), place.station().centerY(), concat.x(),
+                    concat.centerY()));
+            // they stand for the station of concat, but every step happens there
+            final var current = false;
+            canvas.add(station(canvas, place, 0, current, moment.isSelected(0)));
+            moment.snapshot().ifPresent(state -> drawSource(canvas, place, place.station().bottom() + Canvas.GAP,
+                    state.stations().getFirst().passed()));
         }
     }
 
-    private Item.Station station(final Canvas canvas, final Box box, final int index, final String title,
-            final String subtitle, final boolean current, final boolean selected) {
-        final var textWidth = box.width() - STATION_PADDING / 2;
+    private Item.Station station(final Canvas canvas, final Place place, final int index, final boolean current,
+            final boolean selected) {
+        final var label = place.label();
+        final var textWidth = place.station().width() - STATION_PADDING / 2;
         final var operation = this.pipeline.stations().get(index).operation();
-        return new Item.Station(box, index, canvas.fit(title, TextStyle.CODE_TITLE, textWidth),
-                canvas.fit(subtitle, TextStyle.BODY, textWidth), subtitle,
-                operation.group(), !operation.isSource() && !operation.isTerminal(), current, selected,
-                this.analysis.stations().get(index).problem().isPresent());
+        final var movable = !operation.isSource() && !operation.isTerminal();
+        final var wrong = this.analysis.stations().get(index).problem().isPresent();
+        return new Item.Station(place.station(), index, canvas.fit(label.title(), TextStyle.CODE_TITLE, textWidth),
+                canvas.fit(label.subtitle(), TextStyle.BODY, textWidth), label.subtitle(), operation.group(), movable,
+                current, selected, wrong);
     }
 
     private void drawElements(final Canvas canvas, final int index, final Snapshot snapshot,
@@ -243,30 +286,34 @@ final class ChainLayout {
         }
     }
 
-    private void drawLine(final Canvas canvas, final int index, final int count,
-            final Optional<Snapshot> snapshot, final Optional<Step> step) {
+    /// Draws the line behind a station, with the type and the number of the elements and the last one on its way.
+    private void drawLine(final Canvas canvas, final int index, final Moment moment) {
         final var from = this.places.get(index);
         final var to = this.places.get(index + 1);
         final var middle = from.station().centerY();
-        canvas.add(new Item.Connection(from.station().right(), middle, to.station().x(), middle, false, true,
-                canvas.track().filter(track -> track.hasPassed(index, count)).isPresent()));
+        final var tracked = canvas.track().filter(track -> track.hasPassed(index, moment.count())).isPresent();
+        canvas.add(Item.Connection.arrow(from.station().right(), middle, to.station().x(), middle)
+                .withTracked(tracked));
         final var left = from.column().right();
         final var width = to.column().x() - left;
-        canvas.centered(typeAfter(index), TextStyle.CODE, left, middle - STATION_HEIGHT / 2 - 4, width, true);
-        if (snapshot.isEmpty()) {
+        canvas.centered(StyledText.muted(typeAfter(index), TextStyle.CODE), left, middle - STATION_HEIGHT / 2 - 4,
+                width);
+        if (moment.snapshot().isEmpty()) {
             return;
         }
-        final var state = snapshot.get().stations().get(index);
-        canvas.centered(passed(state.passed()), TextStyle.SMALL, left, middle + Canvas.LINE_HEIGHT, width, true);
+        final var state = moment.snapshot().get().stations().get(index);
+        final var passed = Messages.format("diagram.passed", String.valueOf(state.passed()));
+        canvas.centered(StyledText.muted(passed, TextStyle.SMALL), left, middle + Canvas.LINE_HEIGHT, width);
         if (this.withElements && !state.leaving().isEmpty()) {
             final var token = state.leaving().getLast();
-            final var moving = step.filter(done -> done.kind() == Step.Kind.EMIT && done.station() == index)
-                    .isPresent();
             final var size = canvas.elementWidth(token);
-            canvas.add(canvas.element(token, left + (width - size) / 2, middle - Canvas.ELEMENT_HEIGHT / 2,
-                    Element.Look.PRESENT, Canvas.hueOf(token), moving,
-                    moving ? Optional.of(new Box(from.station().right(), middle - Canvas.ELEMENT_HEIGHT / 2, size,
-                            Canvas.ELEMENT_HEIGHT)) : Optional.empty()));
+            final var top = middle - Canvas.ELEMENT_HEIGHT / 2;
+            final var moving = moment.step().filter(step -> step.kind() == Step.Kind.EMIT && step.station() == index)
+                    .isPresent();
+            final var element = canvas.element(token, left + (width - size) / 2, top,
+                    ElementStyle.present(token, moving ? moment.token() : OptionalInt.empty()));
+            canvas.add(moving ? element.movingFrom(new Box(from.station().right(), top, size, Canvas.ELEMENT_HEIGHT))
+                    : element);
         }
     }
 
@@ -276,10 +323,6 @@ final class ChainLayout {
 
     private String note(final int index) {
         return Messages.format("group." + this.pipeline.stations().get(index).operation().group().name());
-    }
-
-    private static String passed(final int count) {
-        return Messages.format("diagram.passed", String.valueOf(count));
     }
 
     /// Returns the line above the elements of a station.
@@ -336,13 +379,9 @@ final class ChainLayout {
         return station.operation() == Operation.CONCAT_NUMBERS || station.operation() == Operation.CONCAT_WORDS;
     }
 
-    private static String inputTitle() {
-        return Operation.NUMBERS.javaName();
-    }
-
-    private String inputText(final int index) {
+    private Label inputLabel(final int index) {
         final var values = this.pipeline.stations().getFirst()
                 .get(index == 0 ? Parameter.VALUES : Parameter.MORE_VALUES);
-        return StationTexts.elements(Values.words(values).size());
+        return new Label(Operation.NUMBERS.javaName(), StationTexts.elements(Values.words(values).size()));
     }
 }

@@ -143,10 +143,15 @@ public record Analysis(List<Finding> stations) {
             // an IntStream stays one
             case MAP, FLAT_MAP, MAP_MULTI -> !input.equals(ValueType.INT)
                     || block.outputType(input).equals(ValueType.INTEGER);
-            // an IntStream takes no comparator
-            default -> !operation.isComparing() || (input.equals(ValueType.INT) ? block.id().equals(Blocks.IDENTITY)
-                    : block.outputType(input).isComparable());
+            default -> !operation.isComparing() || isKey(block, input);
         };
+    }
+
+    /// Tells whether elements can be compared by what a block makes of them.
+    private static boolean isKey(final Block block, final ValueType input) {
+        // an IntStream takes no comparator
+        return input.equals(ValueType.INT) ? block.id().equals(Blocks.IDENTITY)
+                : block.outputType(input).isComparable();
     }
 
     /// Tells whether an operation can process elements of a type at all.
@@ -158,10 +163,12 @@ public record Analysis(List<Finding> stations) {
         if (streamProblem(operation, input).isPresent()) {
             return false;
         }
-        return operation == Operation.JOINING ? input.equals(ValueType.STRING)
-                : operation.functionKind().isEmpty() || Blocks.all().stream()
-                        .anyMatch(block -> block.kind() == operation.functionKind().get()
-                                && accepts(operation, block, input));
+        if (operation == Operation.JOINING) {
+            return input.equals(ValueType.STRING);
+        }
+        final var kind = operation.functionKind();
+        return kind.isEmpty() || Blocks.all().stream()
+                .anyMatch(block -> block.kind() == kind.get() && accepts(operation, block, input));
     }
 
     /// Checks whether the stream has the operation at all.

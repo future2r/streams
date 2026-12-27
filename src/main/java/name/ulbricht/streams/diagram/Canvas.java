@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.stream.Stream;
 
 import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.diagram.Item.Caption;
@@ -23,9 +24,6 @@ final class Canvas {
     static final double MAX_ELEMENT_WIDTH = 120;
 
     private static final double ELEMENT_PADDING = 20;
-
-    /// The number of different colors.
-    private static final int HUES = 8;
 
     private final TextMeasure measure;
     private final Optional<Track> track;
@@ -61,6 +59,11 @@ final class Canvas {
         return Math.ceil(this.measure.width(text, style)) + 1;
     }
 
+    /// Returns the width of the widest of some texts.
+    double widest(final TextStyle style, final Stream<String> texts) {
+        return texts.mapToDouble(text -> width(text, style)).max().orElse(0);
+    }
+
     /// Shortens a text until it fits a width.
     String fit(final String text, final TextStyle style, final double maxWidth) {
         if (width(text, style) <= maxWidth) {
@@ -88,34 +91,33 @@ final class Canvas {
         return elementWidth(token.value());
     }
 
-    /// Makes an element at a place.
-    Element element(final Token token, final double x, final double y, final Element.Look look,
-            final OptionalInt hue, final boolean current, final Optional<Box> start) {
+    /// Makes an element at a place where it does not move.
+    Element element(final Token token, final double x, final double y, final ElementStyle style) {
         final var width = elementWidth(token);
         return new Element(new Box(x, y, width, ELEMENT_HEIGHT), OptionalInt.of(token.id()),
                 fit(ValueTexts.shortText(token.value()), TextStyle.STRONG, width - ELEMENT_PADDING + 2),
-                ValueTexts.text(token.value(), 1000), look, hue, current,
-                this.track.map(way -> way.tokens().contains(token.id()) ? Element.Tracking.RELATED
-                        : Element.Tracking.UNRELATED).orElse(Element.Tracking.NONE), start);
+                ValueTexts.text(token.value(), 1000), style.look(), style.hue(), style.current(), trackingOf(token),
+                Optional.empty());
     }
 
-    /// Returns the color of an element: that of the element of the source it was made from.
-    static OptionalInt hueOf(final Token token) {
-        return token.origins().size() == 1 ? OptionalInt.of(token.origins().getFirst() % HUES) : OptionalInt.empty();
+    private Element.Tracking trackingOf(final Token token) {
+        if (this.track.isEmpty()) {
+            return Element.Tracking.NONE;
+        }
+        return this.track.get().tokens().contains(token.id()) ? Element.Tracking.RELATED : Element.Tracking.UNRELATED;
     }
 
     /// Adds a text that starts at a place and returns its box.
-    Box caption(final String text, final TextStyle style, final double x, final double y, final boolean muted) {
-        final var box = new Box(x, y, width(text, style), LINE_HEIGHT);
-        add(new Caption(box, text, style, Caption.Alignment.LEFT, muted));
+    Box caption(final StyledText text, final double x, final double y) {
+        final var box = new Box(x, y, width(text.text(), text.style()), LINE_HEIGHT);
+        add(new Caption(box, text.text(), text.style(), Caption.Alignment.LEFT, text.muted()));
         return box;
     }
 
     /// Adds a text in the middle of a line, shortened if it does not fit.
-    void centered(final String text, final TextStyle style, final double x, final double y, final double width,
-            final boolean muted) {
-        add(new Caption(new Box(x, y, width, LINE_HEIGHT), fit(text, style, width), style, Caption.Alignment.CENTER,
-                muted));
+    void centered(final StyledText text, final double x, final double y, final double width) {
+        add(new Caption(new Box(x, y, width, LINE_HEIGHT), fit(text.text(), text.style(), width), text.style(),
+                Caption.Alignment.CENTER, text.muted()));
     }
 
     /// Returns the text for elements that are not shown.

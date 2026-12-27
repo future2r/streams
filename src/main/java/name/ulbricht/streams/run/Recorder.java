@@ -3,11 +3,9 @@ package name.ulbricht.streams.run;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.Spliterator;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
@@ -106,22 +104,14 @@ public final class Recorder {
     }
 
     private Recording run(final Spliterator<Token> elements) {
-        final var stations = this.pipeline.stations();
         final var terminal = this.pipeline.terminal();
-        var stream = StreamSupport.stream(elements, this.pipeline.parallel())
+        final var stream = appendIntermediates(StreamSupport.stream(elements, this.pipeline.parallel())
                 .peek(token -> {
                     if (this.pipeline.parallel()) {
                         work();
                     }
                     emit(0, token);
-                });
-        for (var i = 1; i < stations.size() - (terminal.isPresent() ? 1 : 0); i++) {
-            final var index = i;
-            if (!this.analysis.isAlreadySorted(this.pipeline, i)) {
-                stream = append(stream, stations.get(i));
-            }
-            stream = stream.peek(token -> emit(index, token));
-        }
+                }));
         if (terminal.isEmpty()) {
             return finish(Recording.Ending.NOT_STARTED, Optional.empty(), Optional.empty());
         }
@@ -133,6 +123,21 @@ public final class Recorder {
             return this.tooLong ? finish(Recording.Ending.STOPPED, Optional.empty(), Optional.empty())
                     : finish(Recording.Ending.FAILED, Optional.empty(), Optional.of(messageOf(e)));
         }
+    }
+
+    /// Appends all intermediate operations; after each one, the stream reports the elements that have left it.
+    private Stream<Token> appendIntermediates(final Stream<Token> supplied) {
+        final var stations = this.pipeline.stations();
+        final var end = stations.size() - (this.pipeline.terminal().isPresent() ? 1 : 0);
+        var stream = supplied;
+        for (var i = 1; i < end; i++) {
+            final var index = i;
+            if (!this.analysis.isAlreadySorted(this.pipeline, i)) {
+                stream = append(stream, stations.get(i));
+            }
+            stream = stream.peek(token -> emit(index, token));
+        }
+        return stream;
     }
 
     /// Runs the stream in a pool of its own, so that the number of threads does not depend on the computer. Closing the
@@ -199,7 +204,8 @@ public final class Recorder {
 
     private Recording finish(final Recording.Ending ending, final Optional<Object> result,
             final Optional<String> failure) {
-        final var steps = steps(ending == Recording.Ending.COMPLETED);
+        final var steps = new Reactions(this.pipeline, this.analysis, this.events)
+                .stepsWithReactions(ending == Recording.Ending.COMPLETED);
         if (ending == Recording.Ending.COMPLETED) {
             steps.add(new Step(Step.Kind.RESULT, this.pipeline.stations().size() - 1, Optional.empty(), 0,
                     Step.NO_PART, Step.NO_PART));
@@ -280,7 +286,7 @@ public final class Recorder {
     }
 
     private Stream<Token> iterate(final Station station) {
-        final var next = station.function().orElseThrow().mapper(station.argument());
+        final var next = station.mapper();
         final var seed = new Token(this.nextToken.getAndIncrement(), station.number(Parameter.SEED), List.of(0),
                 List.of());
         return Stream.iterate(seed, token -> new Token(this.nextToken.getAndIncrement(), next.apply(token.value()),
@@ -288,23 +294,21 @@ public final class Recorder {
     }
 
     private Stream<Token> append(final Stream<Token> stream, final Station station) {
-        final var function = station.function();
-        final var argument = station.argument();
         return switch (station.operation()) {
             case FILTER -> {
-                final var condition = function.orElseThrow().predicate(argument);
+                final var condition = station.predicate();
                 yield stream.filter(token -> condition.test(token.value()));
             }
             case MAP, MAP_TO_INT, MAP_TO_OBJ -> {
-                final var mapper = function.orElseThrow().mapper(argument);
+                final var mapper = station.mapper();
                 yield stream.map(token -> derive(token, mapper.apply(token.value())));
             }
             case FLAT_MAP -> {
-                final var flattener = function.orElseThrow().flattener(argument);
+                final var flattener = station.flattener();
                 yield stream.flatMap(token -> flattener.apply(token.value()).map(value -> derive(token, value)));
             }
             case MAP_MULTI -> {
-                final var flattener = function.orElseThrow().flattener(argument);
+                final var flattener = station.flattener();
                 yield stream.<Token>mapMulti((token, sink) ->
                         flattener.apply(token.value()).forEach(value -> sink.accept(derive(token, value))));
             }
@@ -319,30 +323,32 @@ public final class Recorder {
             case LIMIT -> stream.limit(station.number(Parameter.COUNT));
             case SKIP -> stream.skip(station.number(Parameter.COUNT));
             case TAKE_WHILE -> {
-                final var condition = function.orElseThrow().predicate(argument);
+                final var condition = station.predicate();
                 yield stream.takeWhile(token -> condition.test(token.value()));
             }
             case DROP_WHILE -> {
-                final var condition = function.orElseThrow().predicate(argument);
+                final var condition = station.predicate();
                 yield stream.dropWhile(token -> condition.test(token.value()));
             }
             case WINDOW_FIXED -> windows(stream, Gatherers.windowFixed(station.number(Parameter.SIZE)));
             case WINDOW_SLIDING -> windows(stream, Gatherers.windowSliding(station.number(Parameter.SIZE)));
             case SCAN -> stream.gather(Gatherers.scan(() -> initial(station), combiner(station)));
             case FOLD -> stream.gather(Gatherers.fold(() -> initial(station), combiner(station)));
-            case MAP_CONCURRENT -> {
-                final var mapper = function.orElseThrow().mapper(argument);
-                final var size = station.number(Parameter.SIZE);
-                final var started = new AtomicInteger();
-                yield stream.gather(Gatherers.mapConcurrent(size, token -> {
-                    if (started.getAndIncrement() < size) {
-                        pause();
-                    }
-                    return derive(token, mapper.apply(token.value()));
-                }));
-            }
+            case MAP_CONCURRENT -> mapConcurrent(stream, station);
             default -> throw new IllegalArgumentException(station.operation() + " is no intermediate operation");
         };
+    }
+
+    private Stream<Token> mapConcurrent(final Stream<Token> stream, final Station station) {
+        final var mapper = station.mapper();
+        final var size = station.number(Parameter.SIZE);
+        final var started = new AtomicInteger();
+        return stream.gather(Gatherers.mapConcurrent(size, token -> {
+            if (started.getAndIncrement() < size) {
+                pause();
+            }
+            return derive(token, mapper.apply(token.value()));
+        }));
     }
 
     private Stream<Token> windows(final Stream<Token> stream, final Gatherer<Token, ?, List<Token>> gatherer) {
@@ -356,87 +362,6 @@ public final class Recorder {
     private BiFunction<Token, Token, Token> combiner(final Station station) {
         final var operator = station.function().orElseThrow().operator();
         return (state, token) -> merge(List.of(state, token), operator.apply(state.value(), token.value()));
-    }
-
-    /// Adds to the events what the next station does with every element that leaves a station. A thread processes an
-    /// element completely before it takes the next one, so its following event tells whether the station has passed the
-    /// element on.
-    ///
-    /// @param complete whether the run came to its end; otherwise it is open what happens to the last element
-    private List<Step> steps(final boolean complete) {
-        final var steps = new ArrayList<Step>();
-        final var following = followingEvents();
-        final var emitted = emittedLater();
-        for (var i = 0; i < this.events.size(); i++) {
-            final var event = this.events.get(i);
-            steps.add(event);
-            if (event.kind() == Step.Kind.EMIT && event.station() + 1 < this.pipeline.stations().size()) {
-                reaction(event, Optional.ofNullable(following.get(i)), emitted.get(event.station() + 1), complete)
-                        .ifPresent(kind -> steps.add(new Step(kind, event.station() + 1, event.token(), event.lane(),
-                                Step.NO_PART, Step.NO_PART)));
-            }
-        }
-        return steps;
-    }
-
-    /// Returns what the next station does with an element, or empty if it passes it on at once.
-    private Optional<Step.Kind> reaction(final Step event, final Optional<Step> following,
-            final Set<Integer> emitted, final boolean complete) {
-        final var index = event.station() + 1;
-        final var station = this.pipeline.stations().get(index);
-        if (station.operation().isTerminal()) {
-            return this.pipeline.parallel() && isCombined(station) ? Optional.empty()
-                    : Optional.of(Step.Kind.CONSUME);
-        }
-        if (isWaiting(index)) {
-            return Optional.of(Step.Kind.HOLD);
-        }
-        final var id = event.token().orElseThrow().id();
-        if (following.isPresent() ? isPassedOn(id, index, following.get()) : !complete) {
-            return Optional.empty();
-        }
-        // in a parallel stream, the operations with a state collect everything before they pass anything on
-        return Optional.of(emitted.contains(id) ? Step.Kind.HOLD : Step.Kind.DROP);
-    }
-
-    /// Tells whether a station always keeps its elements for a while.
-    private boolean isWaiting(final int index) {
-        return switch (this.pipeline.stations().get(index).operation()) {
-            case SORTED -> !this.analysis.isAlreadySorted(this.pipeline, index);
-            case WINDOW_FIXED, WINDOW_SLIDING, FOLD, MAP_CONCURRENT -> true;
-            default -> false;
-        };
-    }
-
-    private boolean isPassedOn(final int id, final int station, final Step following) {
-        return following.kind() == Step.Kind.EMIT && following.station() == station
-                && following.usedTokens(this.pipeline).contains(id);
-    }
-
-    /// Returns for the index of every event the next one of the same thread, if there is one.
-    private Map<Integer, Step> followingEvents() {
-        final var following = new HashMap<Integer, Step>();
-        final var last = new HashMap<Integer, Step>();
-        for (var i = this.events.size() - 1; i >= 0; i--) {
-            final var event = this.events.get(i);
-            final var next = last.put(event.lane(), event);
-            if (next != null) {
-                following.put(i, next);
-            }
-        }
-        return following;
-    }
-
-    /// Returns for every station the ids of the elements it uses for those it passes on.
-    private List<Set<Integer>> emittedLater() {
-        final var emitted = new ArrayList<Set<Integer>>();
-        this.pipeline.stations().forEach(_ -> emitted.add(new HashSet<>()));
-        for (final var event : this.events) {
-            if (event.kind() == Step.Kind.EMIT) {
-                emitted.get(event.station()).addAll(event.usedTokens(this.pipeline));
-            }
-        }
-        return emitted;
     }
 
     private synchronized SourcePart[] split(final SourcePart part, final int middle) {

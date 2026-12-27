@@ -254,20 +254,28 @@ public final class PropertiesPane extends VBox {
             this.label.setText(field.label());
             this.control.pseudoClassStateChanged(WRONG, field.wrong());
             if (this.control instanceof final TextField text) {
-                final var value = this.kind == StationDetails.Field.Kind.FILE && field.value().isEmpty()
-                        ? Messages.format("station.sampleFile") : field.value();
-                if (!text.getText().equals(value)) {
-                    text.setText(value);
-                    text.end();
-                }
+                showText(text, field);
             } else {
-                final var choice = (ComboBox<StationDetails.Option>) this.control;
-                if (!choice.getItems().equals(field.options())) {
-                    choice.getItems().setAll(field.options());
-                }
-                choice.setValue(field.options().stream().filter(option -> option.value().equals(field.value()))
-                        .findFirst().orElse(null));
+                showChoice((ComboBox<StationDetails.Option>) this.control, field);
             }
+        }
+
+        private static void showText(final TextField text, final StationDetails.Field field) {
+            final var isSampleFile = field.kind() == StationDetails.Field.Kind.FILE && field.value().isEmpty();
+            final var value = isSampleFile ? Messages.format("station.sampleFile") : field.value();
+            if (!text.getText().equals(value)) {
+                text.setText(value);
+                text.end();
+            }
+        }
+
+        private static void showChoice(final ComboBox<StationDetails.Option> choice,
+                final StationDetails.Field field) {
+            if (!choice.getItems().equals(field.options())) {
+                choice.getItems().setAll(field.options());
+            }
+            choice.setValue(field.options().stream().filter(option -> option.value().equals(field.value()))
+                    .findFirst().orElse(null));
         }
 
         private TextField textField() {

@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
@@ -68,21 +69,25 @@ public final class PipelineReader {
             if (this.xml.getLocalName().equals(PipelineFormat.DESCRIPTION)) {
                 final var language = this.xml.getAttributeValue(XMLConstants.XML_NS_URI, PipelineFormat.LANGUAGE);
                 descriptions.put(language == null ? Description.ANY_LANGUAGE : language, this.xml.getElementText());
-                continue;
+            } else {
+                expect(PipelineFormat.STATION);
+                stations.add(readStation(readOperation(stations)));
             }
-            expect(PipelineFormat.STATION);
-            if (stations.size() == Pipeline.MAX_STATIONS) {
-                throw error(Problem.TOO_MANY_STATIONS, String.valueOf(Pipeline.MAX_STATIONS));
-            }
-            final var id = attribute(PipelineFormat.OPERATION);
-            final var operation = Operation.find(id).orElseThrow(() -> error(Problem.UNKNOWN_OPERATION, id));
-            if (operation.isSource() && !stations.isEmpty()
-                    || !stations.isEmpty() && stations.getLast().operation().isTerminal()) {
-                throw error(Problem.WRONG_PLACE, id);
-            }
-            stations.add(readStation(operation));
         }
         return new Pipeline(stations, parallel, new Description(descriptions));
+    }
+
+    /// Reads the operation of a station and checks whether it can follow the stations before it.
+    private Operation readOperation(final List<Station> before) throws FormatException {
+        if (before.size() == Pipeline.MAX_STATIONS) {
+            throw error(Problem.TOO_MANY_STATIONS, String.valueOf(Pipeline.MAX_STATIONS));
+        }
+        final var id = attribute(PipelineFormat.OPERATION);
+        final var operation = Operation.find(id).orElseThrow(() -> error(Problem.UNKNOWN_OPERATION, id));
+        if (!before.isEmpty() && (operation.isSource() || before.getLast().operation().isTerminal())) {
+            throw error(Problem.WRONG_PLACE, id);
+        }
+        return operation;
     }
 
     private void checkVersion(final String text) throws FormatException {

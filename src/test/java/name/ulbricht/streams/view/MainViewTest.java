@@ -44,6 +44,7 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import org.w3c.dom.Element;
 
+import name.ulbricht.streams.diagram.Diagram;
 import name.ulbricht.streams.diagram.Item;
 import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
@@ -287,10 +288,10 @@ class MainViewTest {
             final var stations = view.lookupAll(".station").stream().toList();
             final var from = centerOf(stations.get(1));
             final var to = centerOf(stations.get(2)).add(10, 5);
-            send(stations.get(1), MouseEvent.MOUSE_PRESSED, from, true);
-            send(stations.get(1), MouseEvent.MOUSE_DRAGGED, to, false);
+            press(stations.get(1), from);
+            drag(stations.get(1), to);
             assertEquals(1, view.lookupAll(".drop-mark").size());
-            send(stations.get(1), MouseEvent.MOUSE_RELEASED, to, false);
+            drop(stations.get(1), to);
         });
 
         assertEquals(Operation.MAP, viewModel.getPipeline().stations().get(1).operation());
@@ -308,9 +309,9 @@ class MainViewTest {
             final var stations = view.lookupAll(".station").stream().toList();
             final var place = centerOf(stations.getFirst());
             final var from = centerOf(stations.get(1));
-            send(stations.get(1), MouseEvent.MOUSE_PRESSED, from, true);
+            press(stations.get(1), from);
             for (final var distance : List.of(new Point2D(-900, -300), new Point2D(1500, 900))) {
-                send(stations.get(1), MouseEvent.MOUSE_DRAGGED, from.add(distance), false);
+                drag(stations.get(1), from.add(distance));
                 window.layout();
                 assertEquals(place, centerOf(stations.getFirst()));
             }
@@ -324,8 +325,7 @@ class MainViewTest {
         final var pane = window.<PropertiesPane>control("propertiesPane");
         Fx.run(() -> {
             window.layout();
-            final var element = view.lookupAll(".element").iterator().next();
-            send(element, MouseEvent.MOUSE_CLICKED, centerOf(element), true);
+            click(view.lookupAll(".element").iterator().next());
         });
         assertTrue(window.viewModel().trackProperty().get().isPresent());
         assertEquals(1, view.lookupAll(".element").stream().filter(element ->
@@ -354,13 +354,7 @@ class MainViewTest {
                 final var svg = export(view, Picture.Format.SVG, name);
                 final var root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                         .parse(new ByteArrayInputStream(svg)).getDocumentElement();
-                assertEquals(Math.ceil(view.getDiagram().width()), Double.parseDouble(root.getAttribute("width")));
-                final var texts = root.getElementsByTagName("text");
-                final var stations = view.getDiagram().items().stream().filter(Item.Station.class::isInstance)
-                        .map(item -> ((Item.Station) item).title()).toList();
-                final var written = IntStream.range(0, texts.getLength())
-                        .mapToObj(i -> texts.item(i).getTextContent()).toList();
-                assertTrue(written.containsAll(stations), written.toString());
+                checkSvg(root, view.getDiagram());
 
                 final var image = ImageIO.read(new ByteArrayInputStream(export(view, Picture.Format.PNG, name)));
                 assertEquals(2 * Math.ceil(view.getDiagram().width()), image.getWidth());
@@ -368,6 +362,17 @@ class MainViewTest {
                 assertEquals(background, "#%06x".formatted(image.getRGB(0, 0) & 0xFFFFFF));
             }
         }
+    }
+
+    /// Checks the size of the picture and that it names every station.
+    private static void checkSvg(final Element root, final Diagram diagram) {
+        assertEquals(Math.ceil(diagram.width()), Double.parseDouble(root.getAttribute("width")));
+        final var texts = root.getElementsByTagName("text");
+        final var written = IntStream.range(0, texts.getLength()).mapToObj(i -> texts.item(i).getTextContent())
+                .toList();
+        final var stations = diagram.items().stream().filter(Item.Station.class::isInstance)
+                .map(item -> ((Item.Station) item).title()).toList();
+        assertTrue(written.containsAll(stations), written.toString());
     }
 
     /// Exports the picture; with `-Dscreenshots=…`, it also becomes a file there.
@@ -410,6 +415,25 @@ class MainViewTest {
         return new Point2D(bounds.getCenterX(), bounds.getCenterY());
     }
 
+    private static void press(final Node node, final Point2D place) {
+        send(node, MouseEvent.MOUSE_PRESSED, place, true);
+    }
+
+    private static void drag(final Node node, final Point2D place) {
+        send(node, MouseEvent.MOUSE_DRAGGED, place, false);
+    }
+
+    private static void drop(final Node node, final Point2D place) {
+        send(node, MouseEvent.MOUSE_RELEASED, place, false);
+    }
+
+    private static void click(final Node node) {
+        send(node, MouseEvent.MOUSE_CLICKED, centerOf(node), true);
+    }
+
+    /// Sends an event of the primary button.
+    ///
+    /// @param still whether the mouse has not moved since the button was pressed
     private static void send(final Node node, final EventType<MouseEvent> type, final Point2D place,
             final boolean still) {
         Event.fireEvent(node, new MouseEvent(type, place.getX(), place.getY(), place.getX(), place.getY(),

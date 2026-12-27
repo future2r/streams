@@ -5,6 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /// A station of a pipeline: an operation and its parameters.
 ///
@@ -44,15 +47,7 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
     /// @param input the type of the elements
     /// @return the station; it does not fit if no function does
     public Station adaptedTo(final ValueType input) {
-        var station = this;
-        final var current = function();
-        if (!this.operation.isSource() && current.isPresent()
-                && !Analysis.accepts(this.operation, current.get(), input)) {
-            station = Blocks.all().stream().filter(block -> block.kind() == current.get().kind()
-                    && Analysis.accepts(this.operation, block, input)).findFirst()
-                    .map(block -> with(Parameter.FUNCTION, block.id())
-                            .with(Parameter.ARGUMENT, block.defaultArgument())).orElse(this);
-        }
+        var station = withFunctionFor(input);
         if (this.parameters.containsKey(Parameter.VALUE_FUNCTION)
                 && valueFunction().filter(block -> !block.accepts(input)).isPresent()) {
             station = station.with(Parameter.VALUE_FUNCTION, Blocks.IDENTITY);
@@ -74,14 +69,29 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
         return station;
     }
 
+    private Station withFunctionFor(final ValueType input) {
+        final var current = function();
+        if (this.operation.isSource() || current.isEmpty()
+                || Analysis.accepts(this.operation, current.get(), input)) {
+            return this;
+        }
+        return Blocks.all().stream()
+                .filter(block -> block.kind() == current.get().kind() && Analysis.accepts(this.operation, block, input))
+                .findFirst()
+                .map(block -> with(Parameter.FUNCTION, block.id()).with(Parameter.ARGUMENT, block.defaultArgument()))
+                .orElse(this);
+    }
+
     /// Returns the type of the elements that the downstream collectors get.
     ///
     /// @param input the type of the elements the station gets
     /// @return the type after the function that is applied before, if there is a valid one
     public ValueType downstreamInput(final ValueType input) {
-        return this.parameters.containsKey(Parameter.DOWNSTREAM_FUNCTION)
-                ? downstreamFunction().filter(block -> block.accepts(input))
-                        .map(block -> block.outputType(input)).orElse(input) : input;
+        if (!this.parameters.containsKey(Parameter.DOWNSTREAM_FUNCTION)) {
+            return input;
+        }
+        return downstreamFunction().filter(block -> block.accepts(input)).map(block -> block.outputType(input))
+                .orElse(input);
     }
 
     /// Returns the value of a parameter.
@@ -112,6 +122,28 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
     /// @return the block, or empty if the operation takes none or the parameter names none
     public Optional<Block> function() {
         return this.operation.functionKind().flatMap(kind -> Blocks.find(kind, get(Parameter.FUNCTION)));
+    }
+
+    /// Returns the block of [Parameter#FUNCTION] with its argument, as a condition.
+    ///
+    /// @return the function of a valid station that applies a [Block.Kind#PREDICATE]
+    public Predicate<Object> predicate() {
+        return function().orElseThrow().predicate(argument());
+    }
+
+    /// Returns the block of [Parameter#FUNCTION] with its argument, as a function that turns one value into another.
+    ///
+    /// @return the function of a valid station that applies a [Block.Kind#MAPPER]
+    public Function<Object, Object> mapper() {
+        return function().orElseThrow().mapper(argument());
+    }
+
+    /// Returns the block of [Parameter#FUNCTION] with its argument, as a function that turns one value into any number
+    /// of values.
+    ///
+    /// @return the function of a valid station that applies a [Block.Kind#FLATTENER]
+    public Function<Object, Stream<Object>> flattener() {
+        return function().orElseThrow().flattener(argument());
     }
 
     /// Returns the argument of the block.

@@ -2,10 +2,8 @@ package name.ulbricht.streams.diagram;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Function;
-import java.util.function.ToIntFunction;
 
 import name.ulbricht.streams.diagram.Item.Element;
 import name.ulbricht.streams.run.Token;
@@ -48,17 +46,16 @@ final class ElementArea {
         for (final var row : visible) {
             var left = x + (this.width - widthOf(row)) / 2;
             for (final var token : row) {
-                final var element = this.canvas.element(token, left, top, look.apply(token), Canvas.hueOf(token),
-                        current.isPresent() && current.getAsInt() == token.id(), Optional.empty());
+                final var element = this.canvas.element(token, left, top,
+                        ElementStyle.of(token, look.apply(token), current));
                 this.canvas.add(element);
                 left = element.box().right() + Canvas.GAP;
             }
             top += Canvas.ELEMENT_HEIGHT + Canvas.GAP;
         }
-        final ToIntFunction<List<List<Token>>> count = list -> list.stream().mapToInt(List::size).sum();
-        final var hidden = tokens.size() - count.applyAsInt(visible);
+        final var hidden = tokens.size() - visible.stream().mapToInt(List::size).sum();
         if (hidden > 0) {
-            this.canvas.centered(Canvas.more(hidden), TextStyle.SMALL, x, top, this.width, true);
+            this.canvas.centered(StyledText.muted(Canvas.more(hidden), TextStyle.SMALL), x, top, this.width);
         }
     }
 

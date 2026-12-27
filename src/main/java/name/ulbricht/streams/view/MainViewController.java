@@ -301,6 +301,12 @@ public final class MainViewController {
     }
 
     private void initializePlayback() {
+        initializeTimer();
+        initializeSpeedBox();
+        initializeSteps();
+    }
+
+    private void initializeTimer() {
         this.timer.setCycleCount(Animation.INDEFINITE);
         this.viewModel.speedProperty().subscribe(speed -> {
             this.timer.stop();
@@ -318,7 +324,9 @@ public final class MainViewController {
                 this.timer.stop();
             }
         });
+    }
 
+    private void initializeSpeedBox() {
         this.speedBox.getItems().setAll(Speed.values());
         this.speedBox.setConverter(new StringConverter<>() {
 
@@ -333,7 +341,9 @@ public final class MainViewController {
             }
         });
         this.speedBox.valueProperty().bindBidirectional(this.viewModel.speedProperty());
+    }
 
+    private void initializeSteps() {
         this.stepSlider.maxProperty().bind(this.viewModel.stepCountProperty());
         this.viewModel.stepProperty().subscribe(step -> this.stepSlider.setValue(step.intValue()));
         this.stepSlider.valueProperty().subscribe(value ->

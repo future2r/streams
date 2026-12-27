@@ -39,8 +39,7 @@ public record Diagram(double width, double height, List<Item> items) {
                 .map(station -> {
                     final var box = station.box();
                     final var x = target > index ? box.right() + MARK_DISTANCE : box.x() - MARK_DISTANCE;
-                    return new Item.Connection(x, box.y() - MARK_DISTANCE, x, box.bottom() + MARK_DISTANCE, false,
-                            false);
+                    return Item.Connection.line(x, box.y() - MARK_DISTANCE, x, box.bottom() + MARK_DISTANCE);
                 });
     }
 
