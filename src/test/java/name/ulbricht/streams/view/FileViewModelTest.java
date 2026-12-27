@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -35,18 +36,23 @@ class FileViewModelTest {
     }
 
     @Test
-    void explainsAnExampleOnlyWhileItIsUnchanged() {
+    void theDescriptionIsSavedWithThePipeline() {
         this.files.openExample(Example.PETS);
-        final var explanation = Messages.format("exampleText.pets");
-        assertEquals(explanation, this.files.explanationProperty().get());
+        final var texts = this.main.getPipeline().description();
+        assertEquals(texts.text(Locale.getDefault()), this.main.descriptionProperty().get());
 
         this.main.add(Operation.COUNT);
-        assertEquals("", this.files.explanationProperty().get());
-        this.main.undo();
-        assertEquals(explanation, this.files.explanationProperty().get());
-
+        this.dialogs.choose(this.folder.resolve("a.streams"));
+        assertTrue(this.files.save());
         this.files.newPipeline();
-        assertEquals("", this.files.explanationProperty().get());
+        assertEquals("", this.main.descriptionProperty().get());
+        this.files.openRecent(this.folder.resolve("a.streams"));
+        assertEquals(texts, this.main.getPipeline().description());
+
+        this.main.setDescription("mine");
+        assertTrue(this.files.dirtyProperty().get());
+        this.main.undo();
+        assertFalse(this.files.dirtyProperty().get());
     }
 
     @Test

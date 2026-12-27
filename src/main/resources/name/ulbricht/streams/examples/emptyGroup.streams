@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">filtering is inside groupingBy: every number gets into its group first, and only there the odd ones are left out. So the group 0 exists although its list is empty. With filter before groupingBy, it would be missing.</description>
+    <description xml:lang="de">filtering arbeitet innerhalb von groupingBy: Jede Zahl kommt zuerst in ihre Gruppe, und erst dort fallen die ungeraden weg. Deshalb gibt es die Gruppe 0, obwohl ihre Liste leer ist. Mit filter vor groupingBy würde sie fehlen.</description>
     <station operation="numbers">
         <parameter name="values">7, 2, 9, 4, 3, 8, 1</parameter>
     </station>

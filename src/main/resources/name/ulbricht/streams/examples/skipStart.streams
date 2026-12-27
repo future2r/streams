@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">dropWhile only checks until the first number that is not less than 5. Behind the 7 everything passes, even 2 and 4, so count returns 4. A filter would have let only 7 and 9 pass.</description>
+    <description xml:lang="de">dropWhile prüft nur bis zur ersten Zahl, die nicht kleiner als 5 ist. Hinter der 7 kommt alles durch, auch 2 und 4, deshalb liefert count 4. Ein filter hätte nur 7 und 9 durchgelassen.</description>
     <station operation="numbers">
         <parameter name="values">1, 3, 7, 2, 9, 4</parameter>
     </station>

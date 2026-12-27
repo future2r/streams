@@ -3,6 +3,7 @@ package name.ulbricht.streams.view;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +33,7 @@ import name.ulbricht.streams.edit.Editor;
 import name.ulbricht.streams.edit.History;
 import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Analysis;
+import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
@@ -99,6 +101,7 @@ public final class MainViewModel {
     private final ReadOnlyBooleanWrapper playing = new ReadOnlyBooleanWrapper(this, "playing");
     private final ReadOnlyIntegerWrapper currentStation = new ReadOnlyIntegerWrapper(this, "currentStation", NONE);
     private final ReadOnlyObjectWrapper<List<String>> code = new ReadOnlyObjectWrapper<>(this, "code", List.of());
+    private final ReadOnlyStringWrapper description = new ReadOnlyStringWrapper(this, "description", "");
     private final ReadOnlyStringWrapper narration = new ReadOnlyStringWrapper(this, "narration", "");
     private final ReadOnlyStringWrapper result = new ReadOnlyStringWrapper(this, "result", "");
     private final ReadOnlyStringWrapper resultType = new ReadOnlyStringWrapper(this, "resultType", "");
@@ -124,7 +127,7 @@ public final class MainViewModel {
         this.dialogs = dialogs;
         this.parallel.subscribe(value -> {
             if (value != getPipeline().parallel()) {
-                change(new Pipeline(getPipeline().stations(), value), Optional.empty(), this.selected.get());
+                change(getPipeline().withParallel(value), Optional.empty(), this.selected.get());
             }
         });
         this.step.subscribe(this::updateStep);
@@ -167,6 +170,13 @@ public final class MainViewModel {
     /// @return the property, never `null`
     public ReadOnlyObjectProperty<Run> runProperty() {
         return this.run.getReadOnlyProperty();
+    }
+
+    /// The description of the pipeline in the language of the user.
+    ///
+    /// @return the property, empty if there is none
+    public ReadOnlyStringProperty descriptionProperty() {
+        return this.description.getReadOnlyProperty();
     }
 
     /// Whether the stream is parallel.
@@ -384,6 +394,17 @@ public final class MainViewModel {
         });
     }
 
+    /// Changes the description. The new text replaces those in all languages, because they would no longer say
+    /// the same.
+    ///
+    /// @param text the text
+    public void setDescription(final String text) {
+        if (!text.equals(this.description.get())) {
+            change(getPipeline().withDescription(Description.of(text)), Optional.of(Description.class),
+                    this.selected.get());
+        }
+    }
+
     /// Lets the user choose the file of the selected source.
     public void chooseSourceFile() {
         this.dialogs.chooseSourceFile().ifPresent(path -> setParameter(Parameter.PATH, path.toString()));
@@ -391,12 +412,12 @@ public final class MainViewModel {
 
     /// Undoes the last change.
     public void undo() {
-        this.history.undo(getPipeline()).ifPresent(this::show);
+        this.history.undo(getPipeline()).ifPresent(this::showChanged);
     }
 
     /// Does the last undone change again.
     public void redo() {
-        this.history.redo(getPipeline()).ifPresent(this::show);
+        this.history.redo(getPipeline()).ifPresent(this::showChanged);
     }
 
     /// Runs the pipeline again: the order in a parallel stream is different every time.
@@ -535,8 +556,24 @@ public final class MainViewModel {
 
     private void change(final Pipeline pipeline, final Optional<Object> topic, final int newSelection) {
         this.history.record(getPipeline(), topic);
-        show(pipeline);
+        showChanged(pipeline);
         this.selected.set(newSelection);
+    }
+
+    /// Runs a changed pipeline, but only if more than its description is different: otherwise the current run stays.
+    private void showChanged(final Pipeline pipeline) {
+        if (pipeline.withDescription(getPipeline().description()).equals(getPipeline())) {
+            this.run.set(new Run(pipeline, this.run.get().analysis(), this.run.get().recording()));
+            this.description.set(pipeline.description().text(Locale.getDefault()));
+            updateHistory();
+        } else {
+            show(pipeline);
+        }
+    }
+
+    private void updateHistory() {
+        this.undoable.set(this.history.canUndo());
+        this.redoable.set(this.history.canRedo());
     }
 
     /// Runs a pipeline. If the last run was at its end, the new one is too, so that the effect of a change is visible
@@ -555,6 +592,7 @@ public final class MainViewModel {
         this.stepCount.set(steps);
         this.run.set(newRun);
         this.parallel.set(pipeline.parallel());
+        this.description.set(pipeline.description().text(Locale.getDefault()));
         this.code.set(newRun.analysis().isRunnable() ? JavaCode.of(pipeline).allLines() : List.of());
         this.resultType.set(newRun.analysis().resultType(pipeline).orElse(""));
         this.status.set(newRun.recording().map(recording -> Messages.format(
@@ -564,8 +602,7 @@ public final class MainViewModel {
         this.step.set(atEnd ? steps : 0);
         updateStep();
         updateSelection();
-        this.undoable.set(this.history.canUndo());
-        this.redoable.set(this.history.canRedo());
+        updateHistory();
     }
 
     private void updateSelection() {

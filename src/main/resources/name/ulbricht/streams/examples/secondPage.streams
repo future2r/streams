@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">skip throws the first three words away, and limit takes the next three. That is how a long list is shown page by page. Plum would be on the third page and never leaves the source.</description>
+    <description xml:lang="de">skip wirft die ersten drei Wörter weg, limit nimmt die nächsten drei. So wird eine lange Liste Seite für Seite gezeigt. Plum stünde auf der dritten Seite und verlässt die Quelle nie.</description>
     <station operation="words">
         <parameter name="values">Kiwi, Mango, Papaya, Banana, Lime, Cherry, Plum</parameter>
     </station>

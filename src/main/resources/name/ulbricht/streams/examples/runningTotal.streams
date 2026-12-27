@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">scan passes every subtotal on, not only the last one. As soon as one of them reaches 20, takeWhile ends the stream, although the source has more numbers.</description>
+    <description xml:lang="de">scan reicht jede Zwischensumme weiter, nicht nur die letzte. Sobald eine davon 20 erreicht, beendet takeWhile den Stream, obwohl die Quelle noch Zahlen hat.</description>
     <station operation="range">
         <parameter name="from">1</parameter>
         <parameter name="to">11</parameter>

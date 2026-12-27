@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">windowFixed waits until three numbers are together and then passes them on as one list. The last list has only one number, because the source is empty.</description>
+    <description xml:lang="de">windowFixed wartet, bis drei Zahlen zusammen sind, und reicht sie dann als eine Liste weiter. Die letzte Liste hat nur eine Zahl, weil die Quelle leer ist.</description>
     <station operation="range">
         <parameter name="from">1</parameter>
         <parameter name="to">11</parameter>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">The key is the first letter. Lime and Leek both start with L, and toMap does not know which one to keep: the stream ends with an exception, and Mango never gets there.</description>
+    <description xml:lang="de">Der Schlüssel ist der erste Buchstabe. Lime und Leek beginnen beide mit L, und toMap weiß nicht, was davon bleiben soll: Der Stream endet mit einer Exception, und Mango kommt nie an.</description>
     <station operation="words">
         <parameter name="values">Lime, Kiwi, Leek, Mango</parameter>
     </station>

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 
 import javax.xml.XMLConstants;
 import javax.xml.stream.XMLInputFactory;
@@ -12,6 +13,7 @@ import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 import name.ulbricht.streams.io.FormatException.Problem;
+import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
@@ -60,8 +62,14 @@ public final class PipelineReader {
         }
         checkVersion(attribute(PipelineFormat.VERSION_ATTRIBUTE));
         final var parallel = Boolean.parseBoolean(this.xml.getAttributeValue(null, PipelineFormat.PARALLEL));
+        final var descriptions = new LinkedHashMap<String, String>();
         final var stations = new ArrayList<Station>();
         while (this.xml.nextTag() == XMLStreamConstants.START_ELEMENT) {
+            if (this.xml.getLocalName().equals(PipelineFormat.DESCRIPTION)) {
+                final var language = this.xml.getAttributeValue(XMLConstants.XML_NS_URI, PipelineFormat.LANGUAGE);
+                descriptions.put(language == null ? Description.ANY_LANGUAGE : language, this.xml.getElementText());
+                continue;
+            }
             expect(PipelineFormat.STATION);
             if (stations.size() == Pipeline.MAX_STATIONS) {
                 throw error(Problem.TOO_MANY_STATIONS, String.valueOf(Pipeline.MAX_STATIONS));
@@ -74,7 +82,7 @@ public final class PipelineReader {
             }
             stations.add(readStation(operation));
         }
-        return new Pipeline(stations, parallel);
+        return new Pipeline(stations, parallel, new Description(descriptions));
     }
 
     private void checkVersion(final String text) throws FormatException {

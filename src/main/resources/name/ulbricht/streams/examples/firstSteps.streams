@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">filter only lets even numbers pass, and map squares them one by one. sorted keeps all of them back until the source is empty, because the largest one could be the last. limit then takes two and ends the stream.</description>
+    <description xml:lang="de">filter lässt nur gerade Zahlen durch, map quadriert sie eine nach der anderen. sorted hält alle zurück, bis die Quelle leer ist, denn die größte könnte als letzte kommen. limit nimmt dann zwei und beendet den Stream.</description>
     <station operation="numbers">
         <parameter name="values">7, 2, 9, 4, 6, 3, 8</parameter>
     </station>

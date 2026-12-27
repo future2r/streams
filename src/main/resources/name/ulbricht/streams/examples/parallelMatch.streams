@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="true">
+    <description xml:lang="en">findAny takes the match that a thread finds first, no matter where it is in the source. findFirst would have to wait for the blocks before it. Run again: sometimes it is 4, sometimes 8.</description>
+    <description xml:lang="de">findAny nimmt den Treffer, den ein Thread zuerst findet, egal, wo er in der Quelle steht. findFirst müsste auf die Blöcke davor warten. Bei „Neu ausführen“ ist es mal die 4, mal die 8.</description>
     <station operation="range">
         <parameter name="from">1</parameter>
         <parameter name="to">11</parameter>

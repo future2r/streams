@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="true">
+    <description xml:lang="en">forEach prints an element as soon as a thread gets to it, so the order of the source is lost. Run again, and the lines are arranged differently.</description>
+    <description xml:lang="de">forEach gibt ein Element aus, sobald ein Thread bei ihm ankommt, die Reihenfolge der Quelle geht also verloren. Bei „Neu ausführen“ stehen die Zeilen anders.</description>
     <station operation="range">
         <parameter name="from">1</parameter>
         <parameter name="to">13</parameter>

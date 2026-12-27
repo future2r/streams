@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">peek changes nothing, it only shows who passes by: 3, 5 and 8. With the 8, anyMatch knows its answer, so 1 and 4 never leave the source.</description>
+    <description xml:lang="de">peek ändert nichts, es zeigt nur, wer vorbeikommt: 3, 5 und 8. Mit der 8 steht die Antwort von anyMatch fest, deshalb verlassen 1 und 4 die Quelle nie.</description>
     <station operation="numbers">
         <parameter name="values">3, 5, 8, 1, 4</parameter>
     </station>

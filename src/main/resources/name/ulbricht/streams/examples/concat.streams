@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">The second source only starts when the first one is empty. The stations behind it do not notice that there were two.</description>
+    <description xml:lang="de">Die zweite Quelle beginnt erst, wenn die erste leer ist. Die Stationen dahinter merken nicht, dass es zwei waren.</description>
     <station operation="concatWords">
         <parameter name="values">Kiwi, Mango, Lime</parameter>
         <parameter name="moreValues">Leek, Carrot, Onion</parameter>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="true">
+    <description xml:lang="en">The source is split into blocks, and several threads work on them. Each one adds up a partial result of its own, and these are combined in pairs. Run again: the order changes, the sum does not.</description>
+    <description xml:lang="de">Die Quelle wird in Blöcke geteilt, an denen mehrere Threads arbeiten. Jeder bildet eine eigene Teilsumme, und diese werden paarweise zusammengeführt. Bei „Neu ausführen“ ändert sich die Reihenfolge, die Summe nicht.</description>
     <station operation="range">
         <parameter name="from">1</parameter>
         <parameter name="to">9</parameter>

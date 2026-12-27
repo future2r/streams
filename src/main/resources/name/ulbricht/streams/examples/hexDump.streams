@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">The source supplies single bytes. windowFixed collects 16 of them, and map makes one line of text out of each list, so a line only appears after 16 steps of the source.</description>
+    <description xml:lang="de">Die Quelle liefert einzelne Bytes. windowFixed sammelt 16 davon, und map macht aus jeder Liste eine Textzeile. Eine Zeile erscheint also erst, wenn die Quelle 16-mal geliefert hat.</description>
     <station operation="binaryFile">
         <parameter name="path"></parameter>
     </station>

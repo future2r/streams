@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">Each number supplies the numbers from 1 up to itself, so 4 becomes four elements and 0 becomes none. flatMap would need a function that returns a stream, but mapMulti hands over a sink that takes the values.</description>
+    <description xml:lang="de">Jede Zahl liefert die Zahlen von 1 bis zu sich selbst: Aus 4 werden vier Elemente, aus 0 keins. flatMap bräuchte eine Funktion, die einen Stream liefert. mapMulti übergibt ihr stattdessen eine Senke (sink), die die Werte annimmt.</description>
     <station operation="numbers">
         <parameter name="values">3, 0, 1, 4</parameter>
     </station>

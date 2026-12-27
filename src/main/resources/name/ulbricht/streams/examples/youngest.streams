@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">min compares the ages, but the result is the whole person. It has to see everyone and only remembers the youngest so far. The result is an Optional, because without persons there would be none.</description>
+    <description xml:lang="de">min vergleicht das Alter, das Ergebnis ist aber die ganze Person. Es muss alle sehen und merkt sich nur die bisher jüngste. Das Ergebnis ist ein Optional, denn ohne Personen gäbe es keine.</description>
     <station operation="persons">
     </station>
     <station operation="min">

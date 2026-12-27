@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">fold multiplies all numbers and passes on a single element, but only when the source is empty. Unlike reduce, it does not end the stream: other stations can follow, here toList.</description>
+    <description xml:lang="de">fold multipliziert alle Zahlen und reicht ein einziges Element weiter, aber erst, wenn die Quelle leer ist. Anders als reduce beendet es den Stream nicht: Es können weitere Stationen folgen, hier toList.</description>
     <station operation="range">
         <parameter name="from">1</parameter>
         <parameter name="to">6</parameter>

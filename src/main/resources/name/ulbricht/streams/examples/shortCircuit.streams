@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">Every word goes through the whole pipeline before the next one starts. The first match already is the result, so the words behind Mango never leave the source.</description>
+    <description xml:lang="de">Jedes Wort geht durch die ganze Pipeline, bevor das nächste startet. Der erste Treffer ist schon das Ergebnis, deshalb verlassen die Wörter hinter Mango nie die Quelle.</description>
     <station operation="words">
         <parameter name="values">Kiwi, Mango, Papaya, Banana, Lime</parameter>
     </station>

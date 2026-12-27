@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">mapToInt turns the words into an IntStream with their lengths. Its map could only make numbers out of numbers. mapToObj leads back to a stream of objects: joining needs strings.</description>
+    <description xml:lang="de">mapToInt macht aus den Wörtern einen IntStream mit ihren Längen. Dessen map könnte aus Zahlen nur wieder Zahlen machen. mapToObj führt zurück zu einem Stream mit Objekten: joining braucht Strings.</description>
     <station operation="words">
         <parameter name="values">Kiwi, Mango, Papaya, Fig</parameter>
     </station>

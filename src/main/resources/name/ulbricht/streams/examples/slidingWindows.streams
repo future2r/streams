@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">Each list drops the oldest number and takes a new one, so most numbers are in three lists. Seven numbers therefore become five sums.</description>
+    <description xml:lang="de">Jede Liste gibt die älteste Zahl ab und nimmt eine neue auf, die meisten Zahlen sind also in drei Listen. Aus sieben Zahlen werden so fünf Summen.</description>
     <station operation="numbers">
         <parameter name="values">7, 2, 9, 4, 6, 3, 8</parameter>
     </station>

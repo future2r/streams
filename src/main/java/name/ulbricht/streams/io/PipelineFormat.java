@@ -9,6 +9,8 @@ final class PipelineFormat {
     static final String ROOT = "streams";
     static final String VERSION_ATTRIBUTE = "version";
     static final String PARALLEL = "parallel";
+    static final String DESCRIPTION = "description";
+    static final String LANGUAGE = "lang";
     static final String STATION = "station";
     static final String OPERATION = "operation";
     static final String PARAMETER = "parameter";

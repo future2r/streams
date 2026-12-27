@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">A stream can be used only once. teeing nevertheless gets two results out of it, because every number goes into both collectors: one adds up, the other one counts.</description>
+    <description xml:lang="de">Ein Stream lässt sich nur einmal verwenden. teeing holt trotzdem zwei Ergebnisse heraus, denn jede Zahl geht in beide Collectors: Einer summiert, der andere zählt.</description>
     <station operation="numbers">
         <parameter name="values">7, 2, 9, 4, 6, 3, 8</parameter>
     </station>

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">Up to three words are in work at the same time, each in a virtual thread of its own. The results still leave in the order of the source.</description>
+    <description xml:lang="de">Bis zu drei Wörter sind gleichzeitig in Arbeit, jedes in einem eigenen virtuellen Thread. Die Ergebnisse kommen trotzdem in der Reihenfolge der Quelle heraus.</description>
     <station operation="words">
         <parameter name="values">Kiwi, Mango, Papaya, Banana, Lime</parameter>
     </station>

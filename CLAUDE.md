@@ -44,6 +44,6 @@ guessing.
   English and dark in German) or `-Dscreenshot=docs/screenshot.png` (the picture of the README; render it again after a
   visible change).
 - Examples (`examples/` in the resources) are files of the application: every one needs an entry in `Example`, a
-  title and an explanation (`exampleText.…`), and has to fit into the window.
+  title, a description in English and German (in the file, `xml:lang`), and has to fit into the window.
 - Icons (PNG/ICO/ICNS) are never edited by hand: change `tools/IconGenerator.java`, run
   `java tools/IconGenerator.java` and commit its output.

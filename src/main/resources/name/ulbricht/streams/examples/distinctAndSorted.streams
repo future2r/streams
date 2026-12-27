@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">distinct remembers what it has seen, but passes every new word on at once. sorted is different: it waits for all words before the first one leaves it.</description>
+    <description xml:lang="de">distinct merkt sich, was schon da war, reicht jedes neue Wort aber sofort weiter. Anders sorted: Es wartet auf alle Wörter, bevor das erste es verlässt.</description>
     <station operation="words">
         <parameter name="values">Kiwi, Papaya, Kiwi, Fig, Papaya, Mango</parameter>
     </station>

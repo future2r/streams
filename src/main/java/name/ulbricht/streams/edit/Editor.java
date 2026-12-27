@@ -1,7 +1,6 @@
 package name.ulbricht.streams.edit;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 
 import name.ulbricht.streams.model.Analysis;
@@ -54,11 +53,11 @@ public final class Editor {
         }
         if (operation.isSource()) {
             stations.addFirst(new Station(operation));
-            return Optional.of(new Change(adapt(new Pipeline(stations, pipeline.parallel())), index));
+            return Optional.of(new Change(adapt(pipeline.withStations(stations)), index));
         }
         return typeBefore(pipeline, index).filter(type -> Analysis.accepts(operation, type)).map(type -> {
             stations.add(index, Station.fitting(operation, type));
-            return new Change(adapt(new Pipeline(stations, pipeline.parallel())), index);
+            return new Change(adapt(pipeline.withStations(stations)), index);
         });
     }
 
@@ -70,7 +69,7 @@ public final class Editor {
     public static Pipeline remove(final Pipeline pipeline, final int index) {
         final var stations = new ArrayList<>(pipeline.stations());
         stations.remove(index);
-        return adapt(new Pipeline(stations, pipeline.parallel()));
+        return adapt(pipeline.withStations(stations));
     }
 
     /// Moves a station; those in between move up. Only intermediate operations can be moved.
@@ -86,7 +85,7 @@ public final class Editor {
         }
         final var stations = new ArrayList<>(pipeline.stations());
         stations.add(target, stations.remove(index));
-        return Optional.of(new Change(adapt(new Pipeline(stations, pipeline.parallel())), target));
+        return Optional.of(new Change(adapt(pipeline.withStations(stations)), target));
     }
 
     /// Replaces a station by one with other parameters.
@@ -98,7 +97,7 @@ public final class Editor {
     public static Pipeline replace(final Pipeline pipeline, final int index, final Station station) {
         final var stations = new ArrayList<>(pipeline.stations());
         stations.set(index, station);
-        return adapt(new Pipeline(stations, pipeline.parallel()));
+        return adapt(pipeline.withStations(stations));
     }
 
     private static int indexAfter(final Pipeline pipeline, final Optional<Integer> selected) {
@@ -125,7 +124,7 @@ public final class Editor {
                     && finding.input().isPresent()) {
                 final var stations = new ArrayList<Station>(adapted.stations());
                 stations.set(i, stations.get(i).adaptedTo(finding.input().get()));
-                adapted = new Pipeline(List.copyOf(stations), pipeline.parallel());
+                adapted = adapted.withStations(stations);
             }
         }
         return adapted;

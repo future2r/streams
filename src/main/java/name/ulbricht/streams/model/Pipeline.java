@@ -5,9 +5,10 @@ import java.util.Optional;
 
 /// A chain of stations. The source, if there is one, is the first station, and the terminal operation the last.
 ///
-/// @param stations the stations in their order
-/// @param parallel whether several threads process the elements
-public record Pipeline(List<Station> stations, boolean parallel) {
+/// @param stations    the stations in their order
+/// @param parallel    whether several threads process the elements
+/// @param description explains the pipeline
+public record Pipeline(List<Station> stations, boolean parallel, Description description) {
 
     /// The number of stations the application allows.
     public static final int MAX_STATIONS = 50;
@@ -25,11 +26,43 @@ public record Pipeline(List<Station> stations, boolean parallel) {
         }
     }
 
+    /// Creates a pipeline without a description.
+    ///
+    /// @param stations the stations in their order
+    /// @param parallel whether several threads process the elements
+    public Pipeline(final List<Station> stations, final boolean parallel) {
+        this(stations, parallel, Description.NONE);
+    }
+
     /// Creates a sequential pipeline.
     ///
     /// @param stations the stations in their order
     public Pipeline(final Station... stations) {
         this(List.of(stations), false);
+    }
+
+    /// Returns a copy with other stations.
+    ///
+    /// @param newStations the stations in their order
+    /// @return the changed pipeline
+    public Pipeline withStations(final List<Station> newStations) {
+        return new Pipeline(newStations, this.parallel, this.description);
+    }
+
+    /// Returns a copy that runs in another way.
+    ///
+    /// @param newParallel whether several threads process the elements
+    /// @return the changed pipeline
+    public Pipeline withParallel(final boolean newParallel) {
+        return new Pipeline(this.stations, newParallel, this.description);
+    }
+
+    /// Returns a copy with another description.
+    ///
+    /// @param newDescription explains the pipeline
+    /// @return the changed pipeline
+    public Pipeline withDescription(final Description newDescription) {
+        return new Pipeline(this.stations, this.parallel, newDescription);
     }
 
     /// Returns the source.

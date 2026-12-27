@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import name.ulbricht.streams.io.FormatException.Problem;
+import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
@@ -49,6 +51,30 @@ class PipelineFormatTest {
                 new Station(Operation.LIMIT).with(Parameter.COUNT, "not a number"));
         assertEquals(odd, read(write(odd)));
         assertEquals(new Pipeline(), read(write(new Pipeline())));
+    }
+
+    @Test
+    void keepsTheDescription() throws Exception {
+        final var pipeline = new Pipeline(new Station(Operation.COUNT));
+        final var texts = new LinkedHashMap<String, String>();
+        texts.put("en", "a < b & c");
+        texts.put("de", "Zeile 1\n\n  Zeile 3");
+        texts.put(Description.ANY_LANGUAGE, "?");
+        final var described = pipeline.withDescription(new Description(texts));
+
+        assertEquals("""
+                <?xml version="1.0" encoding="UTF-8"?>
+                <streams version="1" parallel="false">
+                    <description xml:lang="en">a &lt; b &amp; c</description>
+                    <description xml:lang="de">Zeile 1
+
+                  Zeile 3</description>
+                    <description>?</description>
+                    <station operation="count">
+                    </station>
+                </streams>
+                """, write(described));
+        assertEquals(described, read(write(described)));
     }
 
     @ParameterizedTest

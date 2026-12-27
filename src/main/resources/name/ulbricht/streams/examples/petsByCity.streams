@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">The persons are grouped, but the lists contain pets: flatMapping replaces every person in the group by all of their pets. Clara and Finn have none and leave no trace in the result.</description>
+    <description xml:lang="de">Gruppiert werden Personen, in den Listen stehen aber Haustiere: flatMapping ersetzt jede Person in der Gruppe durch alle ihre Haustiere. Clara und Finn haben keine und hinterlassen im Ergebnis keine Spur.</description>
     <station operation="persons">
     </station>
     <station operation="groupingBy">

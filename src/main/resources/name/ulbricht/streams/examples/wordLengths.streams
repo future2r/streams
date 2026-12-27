@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">Each element of the source is a line, and flatMap turns it into words. groupingBy then keeps no words, only how many there are of each length.</description>
+    <description xml:lang="de">Jedes Element der Quelle ist eine Zeile, flatMap macht daraus Wörter. groupingBy behält dann keine Wörter, sondern nur, wie viele es von jeder Länge gibt.</description>
     <station operation="textFile">
         <parameter name="path"></parameter>
     </station>

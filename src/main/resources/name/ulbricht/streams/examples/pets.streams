@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">flatMap turns each person into their pets: David becomes three elements, Clara none at all. From there on, the stream consists of pets, and the persons are gone.</description>
+    <description xml:lang="de">flatMap macht aus jeder Person ihre Haustiere: Aus David werden drei Elemente, aus Clara keins. Ab da besteht der Stream aus Haustieren, die Personen sind weg.</description>
     <station operation="persons">
     </station>
     <station operation="flatMap">

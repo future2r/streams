@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">mapToInt turns the stream of persons into an IntStream. Only that has average, and its result is an OptionalDouble, because without elements there would be no mean.</description>
+    <description xml:lang="de">mapToInt macht aus dem Stream mit Personen einen IntStream. Nur dieser hat average, und das Ergebnis ist ein OptionalDouble, denn ohne Elemente gäbe es keinen Durchschnitt.</description>
     <station operation="persons">
     </station>
     <station operation="filter">

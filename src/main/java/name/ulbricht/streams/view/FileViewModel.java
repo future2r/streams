@@ -43,7 +43,6 @@ public final class FileViewModel {
     private final MainViewModel main;
     private final Dialogs dialogs;
     private final ReadOnlyStringWrapper title = new ReadOnlyStringWrapper(this, "title", "");
-    private final ReadOnlyStringWrapper explanation = new ReadOnlyStringWrapper(this, "explanation", "");
     private final ReadOnlyBooleanWrapper dirty = new ReadOnlyBooleanWrapper(this, "dirty");
     private final ObservableList<Path> recentFiles = FXCollections.observableArrayList();
     private Optional<Path> file = Optional.empty();
@@ -69,13 +68,6 @@ public final class FileViewModel {
     /// @return the property
     public ReadOnlyStringProperty titleProperty() {
         return this.title.getReadOnlyProperty();
-    }
-
-    /// What to look for in the example; empty as soon as it is changed, because that may no longer be true.
-    ///
-    /// @return the property
-    public ReadOnlyStringProperty explanationProperty() {
-        return this.explanation.getReadOnlyProperty();
     }
 
     /// Whether there are unsaved changes.
@@ -266,7 +258,5 @@ public final class FileViewModel {
         this.dirty.set(!this.main.getPipeline().equals(this.savedPipeline));
         this.title.set(Messages.format("application.windowTitle", name() + (this.dirty.get() ? "*" : ""),
                 Messages.format("application.title")));
-        this.explanation.set(this.example.filter(_ -> this.file.isEmpty() && !this.dirty.get())
-                .map(shown -> Messages.format("exampleText." + shown.id())).orElse(""));
     }
 }

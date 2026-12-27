@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">Unlike groupingBy, there are always exactly two groups, even if one of them stays empty. joining connects the names in each of them to one text.</description>
+    <description xml:lang="de">Anders als bei groupingBy gibt es immer genau zwei Gruppen, auch wenn eine davon leer bleibt. joining verbindet die Namen in jeder zu einem Text.</description>
     <station operation="persons">
     </station>
     <station operation="partitioningBy">

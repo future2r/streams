@@ -12,6 +12,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
@@ -27,9 +28,9 @@ import name.ulbricht.streams.model.Characteristic;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.run.Track;
 
-/// Shows the selected station and lets the user change its parameters; without one, it explains the
-/// example. Above that is the way of the tracked element. The fields are made for the station; everything else is in
-/// the FXML file.
+/// Shows the selected station and lets the user change its parameters; without one, it shows the
+/// description of the pipeline, which can be changed too. Above that is the way of the tracked element. The fields are
+/// made for the station; everything else is in the FXML file.
 public final class PropertiesPane extends VBox {
 
     private static final PseudoClass WRONG = PseudoClass.getPseudoClass("wrong");
@@ -44,9 +45,7 @@ public final class PropertiesPane extends VBox {
     @FXML
     private VBox hintBox;
     @FXML
-    private VBox exampleBox;
-    @FXML
-    private Label exampleLabel;
+    private TextArea descriptionArea;
     @FXML
     private VBox contentBox;
     @FXML
@@ -93,10 +92,29 @@ public final class PropertiesPane extends VBox {
         this.viewModel = newViewModel;
         this.backButton.disableProperty().bind(newViewModel.movableBackProperty().not());
         this.forwardButton.disableProperty().bind(newViewModel.movableForwardProperty().not());
-        this.exampleLabel.textProperty().bind(newViewModel.files().explanationProperty());
-        this.exampleBox.visibleProperty().bind(this.exampleLabel.textProperty().isNotEmpty());
+        newViewModel.descriptionProperty().subscribe(this::showDescription);
+        this.descriptionArea.textProperty().subscribe((_, text) -> {
+            if (!this.updating) {
+                newViewModel.setDescription(text);
+            }
+        });
         newViewModel.detailsProperty().subscribe(this::show);
         newViewModel.trackProperty().subscribe(this::showTrack);
+    }
+
+    private void showDescription(final String description) {
+        if (!this.descriptionArea.getText().equals(description)) {
+            this.updating = true;
+            try {
+                this.descriptionArea.setText(description);
+                // while the user is typing, the next character belongs behind the text
+                if (this.descriptionArea.isFocused()) {
+                    this.descriptionArea.end();
+                }
+            } finally {
+                this.updating = false;
+            }
+        }
     }
 
     private void showTrack(final Optional<Track> track) {

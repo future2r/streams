@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">3 and 4 are in both lists, but a set contains every value only once. So toSet needs no distinct before it. A set does not promise any order, though.</description>
+    <description xml:lang="de">3 und 4 stehen in beiden Listen, eine Menge enthält aber jeden Wert nur einmal. Vor toSet ist deshalb kein distinct nötig. Eine Reihenfolge verspricht die Menge allerdings nicht.</description>
     <station operation="concatNumbers">
         <parameter name="values">1, 2, 3, 4</parameter>
         <parameter name="moreValues">3, 4, 5, 6</parameter>

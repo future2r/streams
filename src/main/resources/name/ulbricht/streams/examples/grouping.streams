@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">A group is only created when the first person of a city arrives. Inside each group, a second collector works: here it collects the names in a list.</description>
+    <description xml:lang="de">Eine Gruppe entsteht erst, wenn die erste Person aus einer Stadt ankommt. In jeder Gruppe arbeitet ein zweiter Collector: Hier sammelt er die Namen in einer Liste.</description>
     <station operation="persons">
     </station>
     <station operation="groupingBy">

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">No word is longer than ten letters, so nothing arrives at allMatch. The result is true nevertheless, because no element breaks the condition. anyMatch would return false.</description>
+    <description xml:lang="de">Kein Wort hat mehr als zehn Buchstaben, bei allMatch kommt also nichts an. Das Ergebnis ist trotzdem true, denn kein Element verletzt die Bedingung. anyMatch würde false liefern.</description>
     <station operation="words">
         <parameter name="values">Kiwi, Mango, Lime</parameter>
     </station>

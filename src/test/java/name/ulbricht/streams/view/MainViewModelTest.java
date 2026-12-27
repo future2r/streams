@@ -3,13 +3,16 @@ package name.ulbricht.streams.view;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
 import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.library.Example;
+import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
@@ -23,6 +26,7 @@ import name.ulbricht.streams.settings.WindowState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -190,6 +194,31 @@ class MainViewModelTest {
         assertFalse(this.viewModel.parallelProperty().get());
         assertEquals(NUMBERS, this.viewModel.getPipeline());
         assertTrue(this.viewModel.redoableProperty().get());
+    }
+
+    @Test
+    void changingTheDescriptionDoesNotRunThePipelineAgain() {
+        this.viewModel.setPipeline(NUMBERS.withParallel(true)
+                .withDescription(new Description(Map.of("en", "old", "de", "alt"))));
+        this.viewModel.stepProperty().set(2);
+        final var recording = this.viewModel.runProperty().get().recording();
+
+        this.viewModel.setDescription("n");
+        this.viewModel.setDescription("new");
+        assertEquals(Description.of("new"), this.viewModel.getPipeline().description());
+        assertEquals("new", this.viewModel.descriptionProperty().get());
+        assertSame(recording, this.viewModel.runProperty().get().recording());
+        assertEquals(2, this.viewModel.stepProperty().get());
+
+        this.viewModel.undo();
+        assertEquals(Set.of("en", "de"), this.viewModel.getPipeline().description().texts().keySet());
+        assertSame(recording, this.viewModel.runProperty().get().recording());
+        assertFalse(this.viewModel.undoableProperty().get());
+        assertTrue(this.viewModel.redoableProperty().get());
+
+        this.viewModel.parallelProperty().set(false);
+        this.viewModel.add(Operation.COUNT);
+        assertEquals(Set.of("en", "de"), this.viewModel.getPipeline().description().texts().keySet());
     }
 
     @Test

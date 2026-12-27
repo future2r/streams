@@ -5,10 +5,12 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 
+import javax.xml.XMLConstants;
 import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamWriter;
 
+import name.ulbricht.streams.model.Description;
 import name.ulbricht.streams.model.Pipeline;
 
 /// Writes a pipeline as XML in UTF-8.
@@ -43,6 +45,16 @@ public final class PipelineWriter {
         xml.writeStartElement(PipelineFormat.ROOT);
         xml.writeAttribute(PipelineFormat.VERSION_ATTRIBUTE, String.valueOf(PipelineFormat.VERSION));
         xml.writeAttribute(PipelineFormat.PARALLEL, String.valueOf(pipeline.parallel()));
+        for (final var description : pipeline.description().texts().entrySet()) {
+            xml.writeCharacters(NEW_LINE + INDENT);
+            xml.writeStartElement(PipelineFormat.DESCRIPTION);
+            if (!description.getKey().equals(Description.ANY_LANGUAGE)) {
+                xml.writeAttribute(XMLConstants.XML_NS_PREFIX, XMLConstants.XML_NS_URI, PipelineFormat.LANGUAGE,
+                        description.getKey());
+            }
+            xml.writeCharacters(checked(description.getValue()));
+            xml.writeEndElement();
+        }
         for (final var station : pipeline.stations()) {
             xml.writeCharacters(NEW_LINE + INDENT);
             xml.writeStartElement(PipelineFormat.STATION);

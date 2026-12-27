@@ -28,6 +28,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.RadioMenuItem;
 import javafx.scene.control.Slider;
+import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.WritableImage;
@@ -43,7 +44,6 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import org.w3c.dom.Element;
 
-import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.diagram.Item;
 import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
@@ -261,16 +261,20 @@ class MainViewTest {
     }
 
     @Test
-    void theExplanationOfTheExampleGivesWayToTheSelectedStation() throws Exception {
+    void theDescriptionCanBeChangedWhileNoStationIsSelected() throws Exception {
         final var window = Window.open();
-        final var pane = window.<PropertiesPane>control("propertiesPane");
-        final var explanation = pane.lookupAll(".label").stream().map(Label.class::cast).filter(label ->
-                label.getText().equals(Messages.format("exampleText.firstSteps"))).findFirst().orElseThrow();
-        assertTrue(explanation.getParent().isVisible());
-        assertTrue(explanation.getParent().getParent().isVisible());
+        final var viewModel = window.viewModel();
+        final var area = (TextArea) window.<PropertiesPane>control("propertiesPane").lookup("#descriptionArea");
+        assertEquals(Example.FIRST_STEPS.load().description().text(Locale.getDefault()), area.getText());
+        assertFalse(viewModel.files().dirtyProperty().get());
 
-        Fx.run(() -> window.viewModel().selectedProperty().set(1));
-        assertFalse(explanation.getParent().getParent().isVisible());
+        Fx.run(() -> area.appendText("!"));
+        assertTrue(viewModel.getPipeline().description().text(Locale.getDefault()).endsWith("!"));
+        Fx.run(viewModel::undo);
+        assertFalse(area.getText().endsWith("!"));
+
+        Fx.run(() -> viewModel.selectedProperty().set(1));
+        assertFalse(area.getParent().getParent().isVisible());
     }
 
     @Test

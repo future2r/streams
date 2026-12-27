@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <streams version="1" parallel="false">
+    <description xml:lang="en">iterate never ends by itself. Nevertheless the stream does: with the third number that is divisible by 3, limit has enough, and the source is not asked again.</description>
+    <description xml:lang="de">iterate hört nie von selbst auf. Der Stream endet trotzdem: Mit der dritten durch 3 teilbaren Zahl hat limit genug, und die Quelle wird nicht mehr gefragt.</description>
     <station operation="iterate">
         <parameter name="seed">1</parameter>
         <parameter name="function">plus</parameter>
