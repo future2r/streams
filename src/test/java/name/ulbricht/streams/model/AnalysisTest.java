@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.Spliterator;
+import java.util.stream.Gatherers;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -64,6 +65,27 @@ class AnalysisTest {
     }
 
     @Test
+    void collectorsCheckAllTheirFunctions() {
+        final var words = new Station(Operation.WORDS);
+        assertFalse(Analysis.of(new Pipeline(NUMBERS, new Station(Operation.JOINING))).isRunnable());
+        assertTrue(Analysis.of(new Pipeline(words, new Station(Operation.JOINING))).isRunnable());
+        assertFalse(Analysis.of(new Pipeline(words, new Station(Operation.SUMMING))).isRunnable());
+        assertTrue(Analysis.of(new Pipeline(words, function(Operation.SUMMING, "length"))).isRunnable());
+
+        final var grouping = function(Operation.GROUPING_BY, "length").with(Parameter.DOWNSTREAM, "summing");
+        final var analysis = Analysis.of(new Pipeline(words, grouping));
+        assertEquals(Optional.of(new Problem(Problem.Kind.WRONG_TYPE, Optional.of(Parameter.DOWNSTREAM))),
+                analysis.stations().getLast().problem());
+        assertTrue(Analysis.of(new Pipeline(words, grouping.with(Parameter.DOWNSTREAM_FUNCTION, "length")))
+                .isRunnable());
+        assertEquals(Parameter.DOWNSTREAM_FUNCTION,
+                invalid(words, grouping.with(Parameter.DOWNSTREAM_FUNCTION, "plus")));
+        assertEquals(Parameter.SIZE, invalid(words, new Station(Operation.WINDOW_FIXED).with(Parameter.SIZE, "0")));
+        assertEquals(Parameter.SIZE,
+                invalid(words, new Station(Operation.WINDOW_FIXED).with(Parameter.SIZE, "2147483647")));
+    }
+
+    @Test
     void aPipelineNeedsASourceButNoTerminalOperation() {
         assertTrue(Analysis.of(new Pipeline(NUMBERS)).isRunnable());
         assertFalse(Analysis.of(new Pipeline()).isRunnable());
@@ -92,13 +114,18 @@ class AnalysisTest {
                         IntStream.range(1, 11).boxed().sorted(Comparator.reverseOrder())),
                 Map.entry(List.of(RANGE, new Station(Operation.LIMIT)), IntStream.range(1, 11).boxed().limit(3)),
                 Map.entry(List.of(RANGE, new Station(Operation.SKIP)), IntStream.range(1, 11).boxed().skip(2)),
+                Map.entry(List.of(RANGE, new Station(Operation.WINDOW_FIXED), function(Operation.MAP, "size")),
+                        IntStream.range(1, 11).boxed().gather(Gatherers.windowFixed(3)).map(List::size)),
+                Map.entry(List.of(RANGE, new Station(Operation.SCAN)),
+                        IntStream.range(1, 11).boxed().gather(Gatherers.scan(() -> 0, Integer::sum))),
                 Map.entry(List.of(RANGE, new Station(Operation.TAKE_WHILE)),
                         IntStream.range(1, 11).boxed().takeWhile(x -> x < 5)),
                 Map.entry(List.of(RANGE, new Station(Operation.DROP_WHILE)),
                         IntStream.range(1, 11).boxed().dropWhile(x -> x < 5)));
 
         streams.forEach((stations, stream) -> assertEquals(characteristicsOf(stream.spliterator()),
-                Analysis.of(new Pipeline(stations)).stations().getLast().characteristics(), stations.toString()));
+                Analysis.of(new Pipeline(stations, false)).stations().getLast().characteristics(),
+                stations.toString()));
     }
 
     private static Set<Characteristic> characteristicsOf(final Spliterator<?> spliterator) {

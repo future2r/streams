@@ -17,7 +17,7 @@ public record Problem(Kind kind, Optional<Parameter> parameter) {
         /// The value of a parameter cannot be used.
         INVALID_VALUE,
 
-        /// The function does not fit the type of the elements.
+        /// The function or the operation does not fit the type of the elements.
         WRONG_TYPE
     }
 }

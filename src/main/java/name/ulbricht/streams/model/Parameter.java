@@ -27,6 +27,25 @@ public enum Parameter {
     /// `true` to sort from the largest to the smallest.
     DESCENDING,
 
-    /// A number of elements.
-    COUNT
+    /// A number of elements, possibly 0.
+    COUNT,
+
+    /// The size of a window, or how many elements are processed at the same time; from 1 to
+    /// [Values#MAX_COUNT].
+    SIZE,
+
+    /// The text between two joined strings.
+    SEPARATOR,
+
+    /// The id of the mapper that makes the values of a map.
+    VALUE_FUNCTION,
+
+    /// The id of the mapper that is applied to the elements of a group.
+    DOWNSTREAM_FUNCTION,
+
+    /// The id of the [Downstream] collector.
+    DOWNSTREAM,
+
+    /// The id of the other [Downstream] collector of `teeing`.
+    SECOND_DOWNSTREAM
 }

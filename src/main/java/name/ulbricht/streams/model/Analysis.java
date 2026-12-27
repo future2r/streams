@@ -63,14 +63,14 @@ public record Analysis(List<Finding> stations) {
     }
 
     /// Tells whether a station has nothing to sort, because the stream knows that the elements arrive in their natural
-    /// order. The stream then passes them on at once.
+    /// order. A sequential stream then passes them on at once.
     ///
     /// @param pipeline the checked pipeline
     /// @param index    the index of the station
     /// @return `true` if the station sorts what is already sorted
     public boolean isAlreadySorted(final Pipeline pipeline, final int index) {
         final var station = pipeline.stations().get(index);
-        return station.operation() == Operation.SORTED && station.isNaturalOrder()
+        return station.operation() == Operation.SORTED && station.isNaturalOrder() && !pipeline.parallel()
                 && this.stations.get(index - 1).characteristics().contains(Characteristic.SORTED);
     }
 
@@ -87,8 +87,21 @@ public record Analysis(List<Finding> stations) {
         return switch (operation) {
             // every element has to be a valid input for the next one
             case ITERATE -> block.outputType(input).equals(input);
+            case SUMMING, AVERAGING -> block.outputType(input).equals(ValueType.INTEGER);
             default -> !operation.isComparing() || block.outputType(input).isComparable();
         };
+    }
+
+    /// Tells whether an operation can process elements of a type at all.
+    ///
+    /// @param operation the operation
+    /// @param input     the type of the elements
+    /// @return `true` if it can, with a suitable function
+    public static boolean accepts(final Operation operation, final ValueType input) {
+        return operation == Operation.JOINING ? input.equals(ValueType.STRING)
+                : operation.functionKind().isEmpty() || Blocks.all().stream()
+                        .anyMatch(block -> block.kind() == operation.functionKind().get()
+                                && accepts(operation, block, input));
     }
 
     private static Optional<Problem> check(final Station station, final Optional<ValueType> input) {
@@ -99,11 +112,31 @@ public record Analysis(List<Finding> stations) {
         }
         final var type = station.operation().isSource() ? Optional.of(ValueType.INTEGER) : input;
         // without a type, there is a problem further ahead
-        if (type.isPresent() && station.function()
-                .filter(block -> !accepts(station.operation(), block, type.get())).isPresent()) {
-            return Optional.of(new Problem(Problem.Kind.WRONG_TYPE, Optional.of(Parameter.FUNCTION)));
+        return type.flatMap(elements -> checkType(station, elements));
+    }
+
+    private static Optional<Problem> checkType(final Station station, final ValueType input) {
+        for (final var parameter : station.parameters().keySet()) {
+            final var fits = switch (parameter) {
+                case FUNCTION -> accepts(station.operation(), station.function().orElseThrow(), input);
+                case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> station.mapper(parameter).orElseThrow().accepts(input);
+                case DOWNSTREAM, SECOND_DOWNSTREAM -> station.downstream(parameter).orElseThrow()
+                        .accepts(downstreamInput(station, input));
+                default -> true;
+            };
+            if (!fits) {
+                return Optional.of(new Problem(Problem.Kind.WRONG_TYPE, Optional.of(parameter)));
+            }
         }
-        return Optional.empty();
+        return accepts(station.operation(), input) ? Optional.empty()
+                : Optional.of(new Problem(Problem.Kind.WRONG_TYPE, Optional.empty()));
+    }
+
+    /// Returns the type of the elements a downstream collector gets. The mapper before it has been checked already,
+    /// because it is the parameter before.
+    private static ValueType downstreamInput(final Station station, final ValueType input) {
+        return station.parameters().containsKey(Parameter.DOWNSTREAM_FUNCTION)
+                ? station.mapper(Parameter.DOWNSTREAM_FUNCTION).orElseThrow().outputType(input) : input;
     }
 
     private static boolean isValid(final Station station, final Parameter parameter) {
@@ -115,7 +148,11 @@ public record Analysis(List<Finding> stations) {
             case COUNT -> Numbers.parse(value).orElse(-1) >= 0;
             case FUNCTION -> station.function().isPresent();
             case ARGUMENT -> station.function().map(block -> block.argument().isValid(value)).orElse(true);
-            case DESCENDING -> true;
+            // the gatherers allocate a window at once
+            case SIZE -> Numbers.parse(value).stream().anyMatch(size -> size > 0 && size <= Values.MAX_COUNT);
+            case VALUE_FUNCTION, DOWNSTREAM_FUNCTION -> station.mapper(parameter).isPresent();
+            case DOWNSTREAM, SECOND_DOWNSTREAM -> station.downstream(parameter).isPresent();
+            case DESCENDING, SEPARATOR -> true;
         };
     }
 
@@ -124,7 +161,9 @@ public record Analysis(List<Finding> stations) {
             case NUMBERS, RANGE, ITERATE, CONCAT_NUMBERS -> Optional.of(ValueType.INTEGER);
             case WORDS, CONCAT_WORDS -> Optional.of(ValueType.STRING);
             case PERSONS -> Optional.of(ValueType.PERSON);
-            case MAP, FLAT_MAP, MAP_MULTI -> input.map(type -> station.function().orElseThrow().outputType(type));
+            case WINDOW_FIXED, WINDOW_SLIDING -> input.map(ValueType::listOf);
+            case MAP, FLAT_MAP, MAP_MULTI, MAP_CONCURRENT -> input
+                    .map(type -> station.function().orElseThrow().outputType(type));
             default -> station.operation().isTerminal() ? Optional.empty() : input;
         };
     }
@@ -144,7 +183,8 @@ public record Analysis(List<Finding> stations) {
                 after.remove(Characteristic.SORTED);
                 after.remove(Characteristic.DISTINCT);
             }
-            case FLAT_MAP, MAP_MULTI -> after.retainAll(EnumSet.of(Characteristic.ORDERED));
+            case FLAT_MAP, MAP_MULTI, WINDOW_FIXED, WINDOW_SLIDING, SCAN, FOLD, MAP_CONCURRENT ->
+                after.retainAll(EnumSet.of(Characteristic.ORDERED));
             case DISTINCT -> {
                 after.remove(Characteristic.SIZED);
                 after.add(Characteristic.DISTINCT);

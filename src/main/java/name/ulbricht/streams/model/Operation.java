@@ -72,6 +72,22 @@ public enum Operation {
     DROP_WHILE("dropWhile", "dropWhile", Group.STATEFUL, Block.Kind.PREDICATE, entry(Parameter.FUNCTION, "lessThan"),
             entry(Parameter.ARGUMENT, "5")),
 
+    /// Collects the elements in lists of the same size.
+    WINDOW_FIXED("windowFixed", "windowFixed", Group.GATHERER, null, entry(Parameter.SIZE, "3")),
+
+    /// Makes a list of every element and those that follow it.
+    WINDOW_SLIDING("windowSliding", "windowSliding", Group.GATHERER, null, entry(Parameter.SIZE, "3")),
+
+    /// Combines every element with all before it.
+    SCAN("scan", "scan", Group.GATHERER, Block.Kind.OPERATOR, entry(Parameter.FUNCTION, "sum")),
+
+    /// Combines all elements into a single one.
+    FOLD("fold", "fold", Group.GATHERER, Block.Kind.OPERATOR, entry(Parameter.FUNCTION, "sum")),
+
+    /// Turns elements into others at the same time, each in a thread of its own.
+    MAP_CONCURRENT("mapConcurrent", "mapConcurrent", Group.GATHERER, Block.Kind.MAPPER, entry(Parameter.SIZE, "3"),
+            entry(Parameter.FUNCTION, "square"), entry(Parameter.ARGUMENT, "")),
+
     /// Collects the elements in a list.
     TO_LIST("toList", "toList", Group.TERMINAL, null),
 
@@ -108,7 +124,39 @@ public enum Operation {
     FIND_FIRST("findFirst", "findFirst", Group.TERMINAL, null),
 
     /// Takes any element.
-    FIND_ANY("findAny", "findAny", Group.TERMINAL, null);
+    FIND_ANY("findAny", "findAny", Group.TERMINAL, null),
+
+    /// Collects the elements in groups with the same key.
+    GROUPING_BY("groupingBy", "groupingBy", Group.COLLECTOR, Block.Kind.MAPPER,
+            entry(Parameter.FUNCTION, "remainder"), entry(Parameter.ARGUMENT, "3"),
+            entry(Parameter.DOWNSTREAM_FUNCTION, Blocks.IDENTITY), entry(Parameter.DOWNSTREAM, "toList")),
+
+    /// Collects the elements in two groups: those that meet a condition and the others.
+    PARTITIONING_BY("partitioningBy", "partitioningBy", Group.COLLECTOR, Block.Kind.PREDICATE,
+            entry(Parameter.FUNCTION, "even"), entry(Parameter.ARGUMENT, ""),
+            entry(Parameter.DOWNSTREAM_FUNCTION, Blocks.IDENTITY), entry(Parameter.DOWNSTREAM, "toList")),
+
+    /// Makes a map with one entry per element. Two elements with the same key are an error.
+    TO_MAP("toMap", "toMap", Group.COLLECTOR, Block.Kind.MAPPER, entry(Parameter.FUNCTION, "upperCase"),
+            entry(Parameter.ARGUMENT, ""), entry(Parameter.VALUE_FUNCTION, Blocks.IDENTITY)),
+
+    /// Collects the different elements.
+    TO_SET("toSet", "toSet", Group.COLLECTOR, null),
+
+    /// Joins strings.
+    JOINING("joining", "joining", Group.COLLECTOR, null, entry(Parameter.SEPARATOR, ", ")),
+
+    /// Adds up a number of every element.
+    SUMMING("summing", "summingInt", Group.COLLECTOR, Block.Kind.MAPPER, entry(Parameter.FUNCTION, Blocks.IDENTITY),
+            entry(Parameter.ARGUMENT, "")),
+
+    /// Calculates the mean of a number of every element.
+    AVERAGING("averaging", "averagingInt", Group.COLLECTOR, Block.Kind.MAPPER,
+            entry(Parameter.FUNCTION, Blocks.IDENTITY), entry(Parameter.ARGUMENT, "")),
+
+    /// Gives every element to two collectors and combines their results.
+    TEEING("teeing", "teeing", Group.COLLECTOR, null, entry(Parameter.DOWNSTREAM, "summing"),
+            entry(Parameter.SECOND_DOWNSTREAM, "counting"));
 
     /// The groups of operations.
     public enum Group {
@@ -122,8 +170,14 @@ public enum Operation {
         /// Intermediate operations that have to remember something.
         STATEFUL,
 
+        /// Intermediate operations that are made with `gather`.
+        GATHERER,
+
         /// Operations that start the stream and end it with a result.
-        TERMINAL
+        TERMINAL,
+
+        /// Terminal operations that are made with `collect`.
+        COLLECTOR
     }
 
     private final String id;
@@ -168,7 +222,7 @@ public enum Operation {
 
     /// Returns the name of the method in Java.
     ///
-    /// @return the name, with its class for a source
+    /// @return the name, with its class for a source; for a gatherer and a collector, the method that makes it
     public String javaName() {
         return this.javaName;
     }
@@ -205,7 +259,14 @@ public enum Operation {
     ///
     /// @return `true` for a terminal operation
     public boolean isTerminal() {
-        return this.group == Group.TERMINAL;
+        return this.group == Group.TERMINAL || this.group == Group.COLLECTOR;
+    }
+
+    /// Tells whether the operation makes new elements instead of passing on those it gets.
+    ///
+    /// @return `true` if it does
+    public boolean isTransforming() {
+        return this == MAP || this == FLAT_MAP || this == MAP_MULTI || this.group == Group.GATHERER;
     }
 
     /// Tells whether the parameter [Parameter#FUNCTION] is a key, by which the elements are compared.

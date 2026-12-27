@@ -1,6 +1,7 @@
 package name.ulbricht.streams.run;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -153,6 +154,100 @@ class RecorderTest {
     }
 
     @Test
+    void gatherersKeepWhatTheyNeed() {
+        assertEquals("E0:1 H1:1 E0:2 H1:2 E1:[1, 2] C2:[1, 2] E0:3 H1:3 E1:[3] C2:[3] R2",
+                steps(record(numbers("1, 2, 3"), window(Operation.WINDOW_FIXED), TO_LIST)));
+        assertEquals("E0:1 H1:1 E0:2 H1:2 E1:[1, 2] C2:[1, 2] E0:3 H1:3 E1:[2, 3] C2:[2, 3] R2",
+                steps(record(numbers("1, 2, 3"), window(Operation.WINDOW_SLIDING), TO_LIST)));
+        assertEquals("E0:1 E1:1 C2:1 E0:2 E1:3 C2:3 R2",
+                steps(record(numbers("1, 2"), new Station(Operation.SCAN), TO_LIST)));
+        assertEquals("E0:1 H1:1 E0:2 H1:2 E1:3 C2:3 R2",
+                steps(record(numbers("1, 2"), new Station(Operation.FOLD), TO_LIST)));
+
+        final var concurrent = record(NUMBERS, new Station(Operation.MAP_CONCURRENT), TO_LIST);
+        assertEquals(Optional.of(List.of(49, 4, 81, 16, 36, 9, 64)), concurrent.result());
+    }
+
+    @Test
+    void aWindowComesFromAllItsElements() {
+        final var recording = record(numbers("1, 2"), window(Operation.WINDOW_FIXED), TO_LIST);
+        final var window = recording.steps().get(4).token().orElseThrow();
+
+        assertEquals(List.of(0, 1), window.origins());
+        assertEquals(recording.source().stream().map(Token::id).toList(), window.inputs());
+    }
+
+    @Test
+    void collectorsReturnTheirResult() {
+        assertEquals(Optional.of(Map.of(0, List.of(9, 6, 3), 1, List.of(7, 4), 2, List.of(2, 8))),
+                record(NUMBERS, new Station(Operation.GROUPING_BY)).result());
+        assertEquals(Optional.of(Map.of(true, 4L, false, 3L)), record(NUMBERS,
+                new Station(Operation.PARTITIONING_BY).with(Parameter.DOWNSTREAM, "counting")).result());
+        assertEquals(Optional.of("39 / 7"), record(NUMBERS, new Station(Operation.TEEING)).result());
+    }
+
+    @Test
+    void anElementThatOthersWereMadeFromCanStillBeDropped() {
+        // the 6 of scan was made from the 3 that the filter discards
+        assertEquals("E0:1 E1:1 D2:1 E0:2 E1:3 D2:3 E0:3 E1:6 E2:6 C3:6 R3", steps(record(numbers("1, 2, 3"),
+                new Station(Operation.SCAN), new Station(Operation.FILTER), TO_LIST)));
+    }
+
+    @Test
+    void aTextThatGrowsTooLongStopsTheRun() {
+        final var append = new Station(Operation.SCAN).with(Parameter.FUNCTION, "append");
+        final var recording = record(new Station(Operation.ITERATE),
+                new Station(Operation.MAP).with(Parameter.FUNCTION, "toText"), append, append, append, append, TO_LIST);
+
+        assertEquals(Recording.Ending.STOPPED, recording.ending());
+    }
+
+    @Test
+    void aFailedRunTellsWhy() {
+        final var recording = record(numbers("1, 2, 1, 3"), new Station(Operation.TO_MAP)
+                .with(Parameter.FUNCTION, "square"));
+
+        assertEquals(Recording.Ending.FAILED, recording.ending());
+        assertTrue(recording.failure().orElseThrow().startsWith("Duplicate key 1"));
+        assertEquals("E0:1 C1:1 E0:2 C1:2 E0:1 C1:1", steps(recording));
+        assertTrue(Snapshot.of(recording, 6).result().isEmpty());
+        assertEquals(Optional.of(Map.of(1, 1, 4, 2)), Snapshot.of(recording, 5).result());
+    }
+
+    @Test
+    void aParallelStreamSplitsItsSourceAndCombinesTheResults() {
+        final var recording = Recorder.record(new Pipeline(List.of(new Station(Operation.RANGE)
+                .with(Parameter.TO, "17"), new Station(Operation.FILTER), new Station(Operation.MAP),
+                new Station(Operation.REDUCE)), true));
+
+        assertEquals(Optional.of(816), recording.result());
+        final var splits = recording.steps().stream().filter(step -> step.kind() == Step.Kind.SPLIT).count();
+        assertEquals(splits, recording.steps().stream().filter(step -> step.kind() == Step.Kind.COMBINE).count());
+        assertEquals(2 * splits + 1, recording.parts().size());
+        for (final var part : recording.parts()) {
+            final var halves = recording.parts().stream().filter(half -> half.parent() == part.id()).toList();
+            if (!halves.isEmpty()) {
+                assertEquals(List.of(part.from(), halves.getLast().from(), part.to()),
+                        List.of(halves.getFirst().from(), halves.getFirst().to(), halves.getLast().to()));
+            }
+        }
+        final var last = Snapshot.of(recording, recording.steps().size() - 1);
+        assertEquals(1, last.partialResults().size());
+        assertEquals(Optional.of(816), last.partialResults().values().iterator().next().result());
+    }
+
+    @Test
+    void aParallelRunCanFailOrBeStopped() {
+        final var failed = Recorder.record(new Pipeline(List.of(numbers("1, 1"), new Station(Operation.TO_MAP)
+                .with(Parameter.FUNCTION, "square")), true));
+        assertTrue(failed.failure().orElseThrow().startsWith("Duplicate key 1"));
+
+        final var stopped = Recorder.record(new Pipeline(List.of(numbers("2000000000, 2000000000"),
+                new Station(Operation.FLAT_MAP), new Station(Operation.COUNT)), true));
+        assertEquals(Recording.Ending.STOPPED, stopped.ending());
+    }
+
+    @Test
     void aBrokenPipelineIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> record(new Station(Operation.MAP)));
     }
@@ -163,6 +258,10 @@ class RecorderTest {
 
     private static Station numbers(final String values) {
         return NUMBERS.with(Parameter.VALUES, values);
+    }
+
+    private static Station window(final Operation operation) {
+        return new Station(operation).with(Parameter.SIZE, "2");
     }
 
     private static Station limit(final int count) {

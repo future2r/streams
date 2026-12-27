@@ -6,7 +6,8 @@ import java.util.Optional;
 /// A chain of stations. The source, if there is one, is the first station, and the terminal operation the last.
 ///
 /// @param stations the stations in their order
-public record Pipeline(List<Station> stations) {
+/// @param parallel whether several threads process the elements
+public record Pipeline(List<Station> stations, boolean parallel) {
 
     /// Copies the stations.
     ///
@@ -21,11 +22,11 @@ public record Pipeline(List<Station> stations) {
         }
     }
 
-    /// Creates a pipeline.
+    /// Creates a sequential pipeline.
     ///
     /// @param stations the stations in their order
     public Pipeline(final Station... stations) {
-        this(List.of(stations));
+        this(List.of(stations), false);
     }
 
     /// Returns the source.

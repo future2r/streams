@@ -8,6 +8,9 @@ import java.util.Optional;
 /// Reads the elements the user types for a source.
 public final class Values {
 
+    /// The number of elements a pipeline takes from its source.
+    public static final int MAX_COUNT = 200;
+
     private Values() {
     }
 

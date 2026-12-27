@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import name.ulbricht.streams.model.Block;
 import name.ulbricht.streams.model.Blocks;
+import name.ulbricht.streams.model.Downstream;
 import name.ulbricht.streams.model.Literals;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
@@ -32,8 +34,9 @@ public record JavaCode(List<String> lines) {
     public static JavaCode of(final Pipeline pipeline) {
         final var lines = new ArrayList<String>();
         for (final var station : pipeline.stations()) {
-            lines.add(station.operation().isSource() ? variable(pipeline) + source(station)
-                    : "        ." + station.operation().javaName() + "(" + arguments(station) + ")");
+            lines.add(station.operation().isSource()
+                    ? variable(pipeline) + source(station) + (pipeline.parallel() ? ".parallel()" : "")
+                    : "        ." + call(station));
         }
         lines.addLast(lines.removeLast() + ";");
         return new JavaCode(lines);
@@ -117,8 +120,26 @@ public record JavaCode(List<String> lines) {
         return "Stream." + (literals.isEmpty() ? "<" + type + ">" : "") + "of(" + String.join(", ", literals) + ")";
     }
 
+    private static String call(final Station station) {
+        final var call = station.operation().javaName() + "(" + arguments(station) + ")";
+        return switch (station.operation().group()) {
+            case GATHERER -> "gather(Gatherers." + call + ")";
+            case COLLECTOR -> "collect(Collectors." + call + ")";
+            default -> call;
+        };
+    }
+
     private static String arguments(final Station station) {
         return switch (station.operation()) {
+            case WINDOW_FIXED, WINDOW_SLIDING -> String.valueOf(station.number(Parameter.SIZE));
+            case SCAN, FOLD -> "() -> " + station.function().orElseThrow().secondCode() + ", " + function(station);
+            case MAP_CONCURRENT -> station.number(Parameter.SIZE) + ", " + function(station);
+            case GROUPING_BY, PARTITIONING_BY -> function(station) + (isPlainList(station) ? ""
+                    : ", " + downstream(station, Parameter.DOWNSTREAM));
+            case TO_MAP -> function(station) + ", " + station.mapper(Parameter.VALUE_FUNCTION).orElseThrow().code("");
+            case JOINING -> Literals.quote(station.get(Parameter.SEPARATOR));
+            case TEEING -> downstream(station, Parameter.DOWNSTREAM) + ", "
+                    + downstream(station, Parameter.SECOND_DOWNSTREAM) + ", (a, b) -> a + \" / \" + b";
             case MAP_MULTI -> station.function().orElseThrow().secondCode();
             case PEEK, FOR_EACH -> "System.out::println";
             case SORTED -> station.isNaturalOrder() ? "" : comparator(station);
@@ -131,6 +152,18 @@ public record JavaCode(List<String> lines) {
 
     private static String function(final Station station) {
         return station.function().orElseThrow().code(station.argument());
+    }
+
+    private static boolean isPlainList(final Station station) {
+        return station.get(Parameter.DOWNSTREAM).equals(Downstream.TO_LIST.id())
+                && station.get(Parameter.DOWNSTREAM_FUNCTION).equals(Blocks.IDENTITY);
+    }
+
+    private static String downstream(final Station station, final Parameter parameter) {
+        final var mapper = station.parameters().containsKey(Parameter.DOWNSTREAM_FUNCTION)
+                ? station.mapper(Parameter.DOWNSTREAM_FUNCTION).orElseThrow()
+                : Blocks.find(Block.Kind.MAPPER, Blocks.IDENTITY).orElseThrow();
+        return station.downstream(parameter).orElseThrow().code(mapper);
     }
 
     private static String comparator(final Station station) {

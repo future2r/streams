@@ -40,8 +40,23 @@ class StationTest {
 
         // persons have no natural order: the key must be one of their properties
         assertEquals("personName", Station.fitting(Operation.SORTED, ValueType.PERSON).get(Parameter.FUNCTION));
+        assertEquals("toList", Station.fitting(Operation.TEEING, ValueType.STRING).get(Parameter.DOWNSTREAM));
         assertEquals("elements", Station.fitting(Operation.FLAT_MAP, ValueType.listOf(ValueType.PET))
                 .get(Parameter.FUNCTION));
+    }
+
+    @Test
+    void everyOperationHasAStationThatFitsWhatItAccepts() {
+        final var types = Map.of(ValueType.INTEGER, new Station(Operation.NUMBERS),
+                ValueType.STRING, new Station(Operation.WORDS), ValueType.PERSON, new Station(Operation.PERSONS));
+        types.forEach((type, source) -> {
+            for (final var operation : Operation.values()) {
+                if (!operation.isSource()) {
+                    assertEquals(Analysis.accepts(operation, type), Analysis.of(new Pipeline(source,
+                            Station.fitting(operation, type))).isRunnable(), operation + " " + type.javaName());
+                }
+            }
+        });
     }
 
     @Test

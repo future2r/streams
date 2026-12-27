@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -21,12 +22,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import name.ulbricht.streams.model.Analysis;
 import name.ulbricht.streams.model.Blocks;
+import name.ulbricht.streams.model.Downstream;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
 import name.ulbricht.streams.model.Pipeline;
 import name.ulbricht.streams.model.Station;
 import name.ulbricht.streams.model.ValueType;
 import name.ulbricht.streams.run.Recorder;
+import name.ulbricht.streams.run.Recording;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,7 +43,11 @@ class JavaCodeTest {
             ValueType.PERSON, List.of(new Station(Operation.PERSONS)),
             ValueType.PET, List.of(new Station(Operation.PERSONS), function(Operation.FLAT_MAP, "pets")),
             ValueType.listOf(ValueType.PET),
-            List.of(new Station(Operation.PERSONS), function(Operation.MAP, "personPets")));
+            List.of(new Station(Operation.PERSONS), function(Operation.MAP, "personPets")),
+            ValueType.listOf(ValueType.INTEGER),
+            List.of(new Station(Operation.NUMBERS), new Station(Operation.WINDOW_FIXED)),
+            ValueType.listOf(ValueType.STRING),
+            List.of(new Station(Operation.WORDS), new Station(Operation.WINDOW_SLIDING)));
 
     @Test
     void everyStationIsOneLine() {
@@ -52,6 +59,18 @@ class JavaCodeTest {
                         .filter(x -> x % 2 == 0)
                         .sorted(Comparator.reverseOrder())
                         .toList();""", JavaCode.of(pipeline).toString());
+    }
+
+    @Test
+    void gatherersAndCollectorsAreWrapped() {
+        final var pipeline = new Pipeline(List.of(new Station(Operation.NUMBERS), new Station(Operation.SCAN),
+                new Station(Operation.GROUPING_BY).with(Parameter.DOWNSTREAM, "counting")), true);
+
+        assertEquals("""
+                var result = Stream.of(7, 2, 9, 4, 6, 3, 8).parallel()
+                        .gather(Gatherers.scan(() -> 0, Integer::sum))
+                        .collect(Collectors.groupingBy(x -> x % 3, Collectors.counting()));""",
+                JavaCode.of(pipeline).toString());
     }
 
     @Test
@@ -84,12 +103,18 @@ class JavaCodeTest {
         try (var loader = new URLClassLoader(new URL[] {folder.toUri().toURL()})) {
             for (final var program : pipelines.entrySet()) {
                 final var recording = Recorder.record(program.getValue());
-                final var expected = recording.result().map(result -> result + "\n").orElseGet(() ->
-                        recording.source().stream().map(token -> token.value() + "\n").collect(Collectors.joining()));
-                assertEquals(expected, run(loader.loadClass(program.getKey())),
+                final var expected = recording.ending() == Recording.Ending.FAILED ? recording.failure().orElseThrow()
+                        : recording.result().map(result -> result + "\n").orElseGet(() -> recording.source().stream()
+                                .map(token -> token.value() + "\n").collect(Collectors.joining()));
+                // the order in a map or set of persons is different in every run
+                assertEquals(sorted(expected), sorted(run(loader.loadClass(program.getKey()))),
                         () -> JavaCode.of(program.getValue()).toString());
             }
         }
+    }
+
+    private static String sorted(final String text) {
+        return text.chars().sorted().mapToObj(Character::toString).collect(Collectors.joining());
     }
 
     private static List<Pipeline> allPipelines() {
@@ -102,18 +127,21 @@ class JavaCodeTest {
             }
             for (final var station : variants(operation)) {
                 if (operation.isSource()) {
-                    pipelines.add(new Pipeline(List.of(station, new Station(Operation.LIMIT), toList)));
+                    pipelines.add(new Pipeline(station, new Station(Operation.LIMIT), toList));
                     continue;
                 }
                 SOURCES.forEach((type, source) -> {
-                    if (station.function().map(block -> Analysis.accepts(operation, block, type)).orElse(true)) {
-                        final var stations = new ArrayList<>(source);
-                        stations.add(station);
+                    final var stations = new ArrayList<>(source);
+                    stations.add(station);
+                    if (Analysis.of(new Pipeline(stations, false)).isRunnable()) {
                         if (!operation.isTerminal()) {
                             stations.add(toList);
                         }
                         if (operation != Operation.FOR_EACH || source.size() == 1) {
-                            pipelines.add(new Pipeline(stations));
+                            pipelines.add(new Pipeline(stations, false));
+                        }
+                        if (operation == Operation.MAP) {
+                            pipelines.add(new Pipeline(stations, true));
                         }
                     }
                 });
@@ -131,12 +159,25 @@ class JavaCodeTest {
                 .map(block -> station.with(Parameter.FUNCTION, block.id())
                         .with(Parameter.ARGUMENT, block.defaultArgument()))
                 .toList()).orElseGet(() -> List.of(station));
-        if (operation != Operation.SORTED) {
-            return variants;
+        final var all = new ArrayList<>(variants);
+        if (operation == Operation.SORTED) {
+            variants.forEach(variant -> all.add(variant.with(Parameter.DESCENDING, "true")));
         }
-        final var both = new ArrayList<>(variants);
-        variants.forEach(variant -> both.add(variant.with(Parameter.DESCENDING, "true")));
-        return both;
+        for (final var parameter : List.of(Parameter.DOWNSTREAM, Parameter.SECOND_DOWNSTREAM)) {
+            if (station.parameters().containsKey(parameter)) {
+                for (final var downstream : Downstream.values()) {
+                    all.add(station.with(parameter, downstream.id()));
+                    if (operation != Operation.TEEING) {
+                        for (final var mapper : List.of("identity", "length", "personAge", "petName", "size")) {
+                            all.add(station.with(Parameter.FUNCTION, station.get(Parameter.FUNCTION).equals("even")
+                                    ? "hasPets" : "identity").with(parameter, downstream.id())
+                                    .with(Parameter.DOWNSTREAM_FUNCTION, mapper));
+                        }
+                    }
+                }
+            }
+        }
+        return all;
     }
 
     private static Station function(final Operation operation, final String id) {
@@ -153,6 +194,8 @@ class JavaCodeTest {
         System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
         try {
             main.invoke(constructor.newInstance());
+        } catch (final InvocationTargetException e) {
+            return e.getCause().getMessage();
         } finally {
             System.setOut(standard);
         }

@@ -27,14 +27,16 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
         this(operation, Map.of());
     }
 
-    /// Creates a station that fits the elements it will get: its function is the default one if that accepts them,
-    /// otherwise the first that does.
+    /// Creates a station that fits the elements it will get: its functions are the default ones if they accept them,
+    /// otherwise the first that do.
     ///
     /// @param operation what the station does
     /// @param input     the type of the elements
     /// @return the station; it does not fit if no function does
     public static Station fitting(final Operation operation, final ValueType input) {
-        final var station = new Station(operation);
+        final var defaults = new Station(operation);
+        final var station = operation != Operation.TEEING || input.equals(ValueType.INTEGER) ? defaults
+                : defaults.with(Parameter.DOWNSTREAM, Downstream.TO_LIST.id());
         final var current = station.function();
         if (operation.isSource() || current.isEmpty() || Analysis.accepts(operation, current.get(), input)) {
             return station;
@@ -82,6 +84,22 @@ public record Station(Operation operation, Map<Parameter, String> parameters) {
     /// @return the text, empty if the operation has no such parameter
     public String argument() {
         return this.parameters.getOrDefault(Parameter.ARGUMENT, "");
+    }
+
+    /// Returns the block of a parameter that names a mapper without an argument.
+    ///
+    /// @param parameter [Parameter#VALUE_FUNCTION] or [Parameter#DOWNSTREAM_FUNCTION]
+    /// @return the block, or empty if the parameter names none
+    public Optional<Block> mapper(final Parameter parameter) {
+        return Blocks.find(Block.Kind.MAPPER, get(parameter)).filter(block -> block.argument() == Argument.NONE);
+    }
+
+    /// Returns the collector of a parameter.
+    ///
+    /// @param parameter [Parameter#DOWNSTREAM] or [Parameter#SECOND_DOWNSTREAM]
+    /// @return the collector, or empty if the parameter names none
+    public Optional<Downstream> downstream(final Parameter parameter) {
+        return Downstream.find(get(parameter));
     }
 
     /// Returns the value of a parameter that is a number.
