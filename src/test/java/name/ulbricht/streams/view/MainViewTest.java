@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
+import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
@@ -244,6 +245,19 @@ class MainViewTest {
         }
     }
 
+    @Test
+    void theExplanationOfTheExampleGivesWayToTheSelectedStation() throws Exception {
+        final var window = Window.open();
+        final var pane = window.<PropertiesPane>control("propertiesPane");
+        final var explanation = pane.lookupAll(".label").stream().map(Label.class::cast).filter(label ->
+                label.getText().equals(Messages.format("exampleText.firstSteps"))).findFirst().orElseThrow();
+        assertTrue(explanation.getParent().isVisible());
+        assertTrue(explanation.getParent().getParent().isVisible());
+
+        Fx.run(() -> window.viewModel().selectedProperty().set(1));
+        assertFalse(explanation.getParent().getParent().isVisible());
+    }
+
     /// Renders the examples: `mvnw test -Dtest=MainViewTest -Dscreenshots=target/screenshots`.
     @Test
     @EnabledIfSystemProperty(named = "screenshots", matches = ".+")
@@ -270,8 +284,8 @@ class MainViewTest {
         return Fx.call(() -> {
             final var viewModel = window.viewModel();
             viewModel.appearanceProperty().set(dark ? Appearance.DARK : Appearance.LIGHT);
-            viewModel.setPipeline(example.load());
-            viewModel.selectedProperty().set(1);
+            viewModel.files().openExample(example);
+            viewModel.selectedProperty().set(dark ? MainViewModel.NONE : 1);
             viewModel.stepProperty().set(viewModel.stepCountProperty().get() * 3 / 5);
             window.layout();
             return window.scene().snapshot(null);

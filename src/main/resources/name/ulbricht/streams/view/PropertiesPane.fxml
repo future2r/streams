@@ -10,7 +10,13 @@
 <fx:root type="javafx.scene.layout.VBox" xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
     styleClass="properties">
     <StackPane alignment="TOP_LEFT">
-        <Label fx:id="hintLabel" text="%properties.hint" styleClass="muted-text" wrapText="true" />
+        <VBox fx:id="hintBox" styleClass="properties-content">
+            <VBox fx:id="exampleBox" managed="${exampleBox.visible}">
+                <Label text="%properties.example" styleClass="heading" />
+                <Label fx:id="exampleLabel" wrapText="true" />
+            </VBox>
+            <Label text="%properties.hint" styleClass="muted-text" wrapText="true" />
+        </VBox>
         <VBox fx:id="contentBox" styleClass="properties-content">
             <VBox>
                 <Label fx:id="titleLabel" styleClass="properties-title" />

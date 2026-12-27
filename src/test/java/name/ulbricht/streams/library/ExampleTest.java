@@ -57,6 +57,15 @@ class ExampleTest {
         }
     }
 
+    @ParameterizedTest
+    @EnumSource
+    void isExplained(final Example example) {
+        for (final var locale : List.of(Locale.ROOT, Locale.GERMAN)) {
+            assertFalse(ResourceBundle.getBundle("name.ulbricht.streams.i18n.messages", locale)
+                    .getString("exampleText." + example.id()).isBlank());
+        }
+    }
+
     /// The title is suggested as the name of the file; some characters are not allowed there.
     @ParameterizedTest
     @EnumSource

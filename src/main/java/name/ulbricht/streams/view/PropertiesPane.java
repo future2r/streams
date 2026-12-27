@@ -25,15 +25,19 @@ import name.ulbricht.streams.Messages;
 import name.ulbricht.streams.model.Characteristic;
 import name.ulbricht.streams.model.Parameter;
 
-/// Shows the selected station and lets the user change its parameters. The fields are made for the station; everything
-/// else is in the FXML file.
+/// Shows the selected station and lets the user change its parameters; without one, it explains the
+/// example. The fields are made for the station; everything else is in the FXML file.
 public final class PropertiesPane extends VBox {
 
     private static final PseudoClass WRONG = PseudoClass.getPseudoClass("wrong");
     private static final PseudoClass LOST = PseudoClass.getPseudoClass("lost");
 
     @FXML
-    private Label hintLabel;
+    private VBox hintBox;
+    @FXML
+    private VBox exampleBox;
+    @FXML
+    private Label exampleLabel;
     @FXML
     private VBox contentBox;
     @FXML
@@ -80,6 +84,8 @@ public final class PropertiesPane extends VBox {
         this.viewModel = newViewModel;
         this.backButton.disableProperty().bind(newViewModel.movableBackProperty().not());
         this.forwardButton.disableProperty().bind(newViewModel.movableForwardProperty().not());
+        this.exampleLabel.textProperty().bind(newViewModel.files().explanationProperty());
+        this.exampleBox.visibleProperty().bind(this.exampleLabel.textProperty().isNotEmpty());
         newViewModel.detailsProperty().subscribe(this::show);
     }
 
@@ -113,7 +119,7 @@ public final class PropertiesPane extends VBox {
     }
 
     private void show(final Optional<StationDetails> shown) {
-        this.hintLabel.setVisible(shown.isEmpty());
+        this.hintBox.setVisible(shown.isEmpty());
         this.contentBox.setVisible(shown.isPresent());
         if (shown.isEmpty()) {
             this.editors = List.of();

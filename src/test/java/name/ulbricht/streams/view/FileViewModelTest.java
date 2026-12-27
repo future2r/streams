@@ -34,6 +34,21 @@ class FileViewModelTest {
     }
 
     @Test
+    void explainsAnExampleOnlyWhileItIsUnchanged() {
+        this.files.openExample(Example.PETS);
+        final var explanation = Messages.format("exampleText.pets");
+        assertEquals(explanation, this.files.explanationProperty().get());
+
+        this.main.add(Operation.COUNT);
+        assertEquals("", this.files.explanationProperty().get());
+        this.main.undo();
+        assertEquals(explanation, this.files.explanationProperty().get());
+
+        this.files.newPipeline();
+        assertEquals("", this.files.explanationProperty().get());
+    }
+
+    @Test
     void savesAndOpens() {
         this.main.add(Operation.COUNT);
         final var saved = this.main.getPipeline();
