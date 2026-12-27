@@ -24,7 +24,7 @@ public final class Terminals {
 
     /// The elements that go into the same container of a collector.
     ///
-    /// @param key    the key of the group; for `teeing`, the [Downstream] collector
+    /// @param key    the key of the group; for `teeing`, the `Downstream` collector
     /// @param tokens the elements
     /// @param result what the collector makes of them
     public record Group(Object key, List<Token> tokens, Object result) {
