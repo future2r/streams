@@ -2,6 +2,7 @@ package name.ulbricht.streams.view;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -22,6 +23,7 @@ final class FxDialogs implements Dialogs {
     private final Supplier<ColorScheme> colorScheme;
     private Optional<File> pipelineFolder = Optional.empty();
     private Optional<File> sourceFolder = Optional.empty();
+    private Optional<File> pictureFolder = Optional.empty();
 
     /// Creates the dialogs.
     ///
@@ -42,6 +44,21 @@ final class FxDialogs implements Dialogs {
         final var chooser = pipelineChooser("dialog.save.title");
         chooser.setInitialFileName(suggestedName);
         return rememberPipeline(chooser.showSaveDialog(this.owner.get()));
+    }
+
+    @Override
+    public Optional<PictureFile> chooseFileToExport(final String suggestedName) {
+        final var chooser = chooser("dialog.export.title", this.pictureFolder);
+        final var filters = new LinkedHashMap<FileChooser.ExtensionFilter, Picture.Format>();
+        for (final var format : Picture.Format.values()) {
+            filters.put(new FileChooser.ExtensionFilter(format.name(), "*" + format.extension()), format);
+        }
+        chooser.getExtensionFilters().setAll(filters.keySet());
+        chooser.setInitialFileName(suggestedName);
+        final var chosen = Optional.ofNullable(chooser.showSaveDialog(this.owner.get()));
+        chosen.map(File::getParentFile).ifPresent(folder -> this.pictureFolder = Optional.of(folder));
+        return chosen.map(file -> new PictureFile(file.toPath(),
+                filters.getOrDefault(chooser.getSelectedExtensionFilter(), Picture.Format.PNG)));
     }
 
     @Override

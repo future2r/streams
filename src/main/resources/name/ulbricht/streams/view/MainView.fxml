@@ -41,6 +41,7 @@
                     <SeparatorMenuItem />
                     <MenuItem text="%menu.file.save" accelerator="Shortcut+S" onAction="#handleSave" />
                     <MenuItem text="%menu.file.saveAs" accelerator="Shortcut+Shift+S" onAction="#handleSaveAs" />
+                    <MenuItem text="%menu.file.export" accelerator="Shortcut+E" onAction="#handleExportPicture" />
                     <SeparatorMenuItem />
                     <MenuItem text="%menu.file.exit" onAction="#handleExit" />
                 </Menu>

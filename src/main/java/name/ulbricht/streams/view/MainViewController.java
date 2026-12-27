@@ -157,6 +157,12 @@ public final class MainViewController {
     }
 
     @FXML
+    private void handleExportPicture() {
+        // as it is now, whatever happens while the dialog is open
+        this.viewModel.files().exportPicture(this.diagramView.createPicture());
+    }
+
+    @FXML
     private void handleExit() {
         if (this.viewModel.files().confirmClose()) {
             Platform.exit();

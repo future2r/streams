@@ -1,6 +1,7 @@
 package name.ulbricht.streams.view;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -150,6 +151,46 @@ class FileViewModelTest {
         assertTrue(this.files.dirtyProperty().get());
         try (var content = Files.list(this.folder)) {
             assertEquals(0, content.count());
+        }
+    }
+
+    @Test
+    void theExtensionOfAPictureTellsItsFormat() throws Exception {
+        final Picture picture = (format, output) -> output.write(format.name().getBytes(StandardCharsets.US_ASCII));
+        for (final var name : List.of("a.svg", "b.PNG", "c", "d.x")) {
+            this.dialogs.choose(this.folder.resolve(name));
+            this.files.exportPicture(picture);
+        }
+
+        this.dialogs.select(Picture.Format.SVG);
+        for (final var name : List.of("e", "f.png")) {
+            this.dialogs.choose(this.folder.resolve(name));
+            this.files.exportPicture(picture);
+        }
+
+        assertEquals("SVG", Files.readString(this.folder.resolve("e.svg")));
+        assertEquals("PNG", Files.readString(this.folder.resolve("f.png")));
+        assertEquals("SVG", Files.readString(this.folder.resolve("a.svg")));
+        assertEquals("PNG", Files.readString(this.folder.resolve("b.PNG")));
+        assertEquals("PNG", Files.readString(this.folder.resolve("c.png")));
+        assertEquals("PNG", Files.readString(this.folder.resolve("d.x.png")));
+        assertEquals(List.of(), this.files.getRecentFiles());
+        assertEquals(List.of(), this.dialogs.errors());
+    }
+
+    @Test
+    void aFailedExportKeepsTheFile() throws Exception {
+        final var path = Files.writeString(this.folder.resolve("a.svg"), "before");
+        this.dialogs.choose(path);
+        this.files.exportPicture((_, output) -> {
+            output.write(1);
+            throw new IOException("full");
+        });
+
+        assertEquals("before", Files.readString(path));
+        assertEquals(1, this.dialogs.errors().size());
+        try (var content = Files.list(this.folder)) {
+            assertEquals(1, content.count());
         }
     }
 

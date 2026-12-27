@@ -1,12 +1,15 @@
 package name.ulbricht.streams.view;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -29,6 +32,13 @@ public final class FileViewModel {
 
     /// The extension of the files, with its dot.
     static final String EXTENSION = ".streams";
+
+    /// What to write in a file.
+    @FunctionalInterface
+    private interface Content {
+
+        void write(OutputStream output) throws IOException;
+    }
 
     private final MainViewModel main;
     private final Dialogs dialogs;
@@ -134,12 +144,37 @@ public final class FileViewModel {
     ///
     /// @return `true` if saved
     public boolean saveAs() {
-        return this.dialogs.chooseFileToSave(name() + EXTENSION).map(path -> {
-            final var fileName = path.getFileName().toString();
-            final var extended = path.resolveSibling(fileName + EXTENSION);
-            // the dialog has not asked whether to replace a file with the longer name
-            return fileName.endsWith(EXTENSION) || Files.exists(extended) ? path : extended;
-        }).filter(this::write).isPresent();
+        return this.dialogs.chooseFileToSave(name() + EXTENSION)
+                .map(path -> path.getFileName().toString().endsWith(EXTENSION) ? path : extend(path, EXTENSION))
+                .filter(this::write).isPresent();
+    }
+
+    /// Lets the user choose a file and saves the picture in it. The extension of the file determines the
+    /// format; without one, it is the selected format.
+    ///
+    /// @param picture the picture
+    public void exportPicture(final Picture picture) {
+        this.dialogs.chooseFileToExport(name()).ifPresent(chosen -> {
+            final var known = formatOf(chosen.path());
+            final var format = known.orElse(chosen.format());
+            final var path = known.isPresent() ? chosen.path() : extend(chosen.path(), format.extension());
+            try {
+                writeSafely(path, output -> picture.write(format, output));
+            } catch (final IOException e) {
+                showWriteError(path, e);
+            }
+        });
+    }
+
+    private static Optional<Picture.Format> formatOf(final Path path) {
+        final var name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        return Arrays.stream(Picture.Format.values()).filter(format -> name.endsWith(format.extension())).findFirst();
+    }
+
+    private static Path extend(final Path path, final String extension) {
+        final var extended = path.resolveSibling(path.getFileName() + extension);
+        // the dialog has not asked whether to replace a file with the longer name
+        return Files.exists(extended) ? path : extended;
     }
 
     /// Asks whether to save unsaved changes before the pipeline is closed.
@@ -172,9 +207,9 @@ public final class FileViewModel {
     private boolean write(final Path path) {
         final var pipeline = this.main.getPipeline();
         try {
-            writeSafely(pipeline, path);
+            writeSafely(path, output -> PipelineWriter.write(pipeline, output));
         } catch (final IOException e) {
-            this.dialogs.showError(Messages.format("file.writeError", path.getFileName(), e.toString()));
+            showWriteError(path, e);
             return false;
         }
         this.file = Optional.of(path);
@@ -184,13 +219,17 @@ public final class FileViewModel {
         return true;
     }
 
+    private void showWriteError(final Path path, final IOException exception) {
+        this.dialogs.showError(Messages.format("file.writeError", path.getFileName(), exception.toString()));
+    }
+
     /// Writes a new file next to the target first and then puts it in the target's place, so that a failed save leaves
     /// the file as it was.
-    private static void writeSafely(final Pipeline pipeline, final Path path) throws IOException {
+    private static void writeSafely(final Path path, final Content content) throws IOException {
         final var temporary = Files.createTempFile(path.toAbsolutePath().getParent(), "." + path.getFileName(), ".tmp");
         try {
             try (var output = Files.newOutputStream(temporary)) {
-                PipelineWriter.write(pipeline, output);
+                content.write(output);
             }
             try {
                 Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

@@ -9,6 +9,7 @@ import java.util.Optional;
 final class TestDialogs implements Dialogs {
 
     private Optional<Path> file = Optional.empty();
+    private Picture.Format format = Picture.Format.PNG;
     private Answer answer = Answer.CANCEL;
     private int questions;
     private final List<String> errors = new ArrayList<>();
@@ -16,6 +17,11 @@ final class TestDialogs implements Dialogs {
     /// Sets the file that is chosen from now on.
     void choose(final Path newFile) {
         this.file = Optional.of(newFile);
+    }
+
+    /// Sets the format that is selected for pictures from now on; at first, it is [Picture.Format#PNG].
+    void select(final Picture.Format newFormat) {
+        this.format = newFormat;
     }
 
     /// Sets the answer from now on; at first, it is [Answer#CANCEL].
@@ -41,6 +47,11 @@ final class TestDialogs implements Dialogs {
     @Override
     public Optional<Path> chooseFileToSave(final String suggestedName) {
         return this.file;
+    }
+
+    @Override
+    public Optional<PictureFile> chooseFileToExport(final String suggestedName) {
+        return this.file.map(path -> new PictureFile(path, this.format));
     }
 
     @Override

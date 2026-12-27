@@ -14,6 +14,7 @@ import javafx.geometry.Bounds;
 import javafx.geometry.Point2D;
 import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
@@ -138,6 +139,29 @@ public final class DiagramView extends ScrollPane {
     private double fittingScale() {
         final var visible = getViewportBounds();
         return Math.min(visible.getWidth() / this.diagram.width(), visible.getHeight() / this.diagram.height());
+    }
+
+    /// Draws the picture once more, in its own size and without marking the selected station.
+    ///
+    /// @return the picture, for a file
+    Picture createPicture() {
+        final var copy = new Pane();
+        copy.getChildren().setAll(this.diagram.items().stream().map(DiagramView::withoutSelection).map(this::draw)
+                .toList());
+        final var background = new StackPane(copy);
+        background.getStyleClass().add("diagram-background");
+        final var scene = new Scene(background, Math.ceil(this.diagram.width()), Math.ceil(this.diagram.height()));
+        scene.getStylesheets().setAll(getScene().getStylesheets());
+        scene.getPreferences().setColorScheme(getScene().getPreferences().getColorScheme());
+        background.applyCss();
+        background.layout();
+        return new ScenePicture(scene);
+    }
+
+    private static Item withoutSelection(final Item item) {
+        return !(item instanceof final Item.Station station) ? item : new Item.Station(station.box(), station.index(),
+                station.title(), station.subtitle(), station.fullText(), station.group(), station.movable(),
+                station.current(), false, station.wrong());
     }
 
     /// Returns what is shown.

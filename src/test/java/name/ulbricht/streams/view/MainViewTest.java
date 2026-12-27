@@ -1,10 +1,17 @@
 package name.ulbricht.streams.view;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
+
+import javax.imageio.ImageIO;
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import javafx.application.ColorScheme;
 import javafx.css.PseudoClass;
@@ -35,7 +42,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
+import org.w3c.dom.Element;
+
 import name.ulbricht.streams.Messages;
+import name.ulbricht.streams.diagram.Item;
 import name.ulbricht.streams.library.Example;
 import name.ulbricht.streams.model.Operation;
 import name.ulbricht.streams.model.Parameter;
@@ -321,6 +331,75 @@ class MainViewTest {
 
         Fx.run(window.viewModel()::clearSelection);
         assertFalse(pane.lookup(".element-track").isVisible());
+    }
+
+    @Test
+    void thePictureCanBeExported() throws Exception {
+        final var window = Window.open();
+        final var view = window.<DiagramView>control("diagramView");
+        for (final var example : Example.values()) {
+            for (final var appearance : List.of(Appearance.LIGHT, Appearance.DARK)) {
+                Fx.run(() -> {
+                    final var viewModel = window.viewModel();
+                    viewModel.appearanceProperty().set(appearance);
+                    viewModel.files().openExample(example);
+                    viewModel.selectedProperty().set(1);
+                    viewModel.stepProperty().set(viewModel.stepCountProperty().get() * 3 / 5);
+                    window.layout();
+                });
+                final var name = example.id() + (appearance == Appearance.DARK ? "-dark" : "");
+                final var svg = export(view, Picture.Format.SVG, name);
+                final var root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                        .parse(new ByteArrayInputStream(svg)).getDocumentElement();
+                assertEquals(Math.ceil(view.getDiagram().width()), Double.parseDouble(root.getAttribute("width")));
+                final var texts = root.getElementsByTagName("text");
+                final var stations = view.getDiagram().items().stream().filter(Item.Station.class::isInstance)
+                        .map(item -> ((Item.Station) item).title()).toList();
+                final var written = IntStream.range(0, texts.getLength())
+                        .mapToObj(i -> texts.item(i).getTextContent()).toList();
+                assertTrue(written.containsAll(stations), written.toString());
+
+                final var image = ImageIO.read(new ByteArrayInputStream(export(view, Picture.Format.PNG, name)));
+                assertEquals(2 * Math.ceil(view.getDiagram().width()), image.getWidth());
+                final var background = ((Element) root.getElementsByTagName("rect").item(0)).getAttribute("fill");
+                assertEquals(background, "#%06x".formatted(image.getRGB(0, 0) & 0xFFFFFF));
+            }
+        }
+    }
+
+    /// Exports the picture; with `-Dscreenshots=…`, it also becomes a file there.
+    private static byte[] export(final DiagramView view, final Picture.Format format, final String name)
+            throws Exception {
+        final var content = Fx.call(() -> {
+            final var output = new ByteArrayOutputStream();
+            view.createPicture().write(format, output);
+            return output.toByteArray();
+        });
+        final var folder = System.getProperty("screenshots");
+        if (folder != null) {
+            Files.createDirectories(Path.of(folder));
+            Files.write(Path.of(folder, "picture-" + name + format.extension()), content);
+        }
+        return content;
+    }
+
+    @Test
+    void anEmptyPipelineAndStrangeCharactersCanBeExported() throws Exception {
+        final var window = Window.open();
+        final var view = window.<DiagramView>control("diagramView");
+        for (final var pipeline : List.of(new Pipeline(), new Pipeline(new Station(Operation.WORDS)
+                .with(Parameter.VALUES, "a\u0000b, \uD800, 😀, <&>")))) {
+            Fx.run(() -> {
+                window.viewModel().setPipeline(pipeline);
+                window.layout();
+            });
+            for (final var format : Picture.Format.values()) {
+                final var content = export(view, format, "strange");
+                if (format == Picture.Format.SVG) {
+                    DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new ByteArrayInputStream(content));
+                }
+            }
+        }
     }
 
     private static Point2D centerOf(final Node node) {
