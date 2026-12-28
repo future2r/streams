@@ -206,9 +206,14 @@ final class ChainLayout {
         if (DetailsLayout.isBranching(station.operation())) {
             return List.of();
         }
-        return this.recording.orElseThrow().steps().stream()
+        return contentOf(station, this.recording.orElseThrow().steps().stream()
                 .filter(step -> step.station() == index && STAYING.contains(step.kind()))
-                .map(step -> step.token().orElseThrow()).toList();
+                .map(step -> step.token().orElseThrow()).toList());
+    }
+
+    /// Returns the elements that a station contains after some have arrived: a set keeps only the first of equal ones.
+    private static List<Token> contentOf(final Station station, final List<Token> arrived) {
+        return station.operation() == Operation.TO_SET ? arrived.stream().distinct().toList() : arrived;
     }
 
     void draw(final Canvas canvas, final int count, final Optional<Snapshot> snapshot, final OptionalInt selected) {
@@ -268,13 +273,29 @@ final class ChainLayout {
             return;
         }
         final var state = snapshot.stations().get(index);
+        final var station = this.pipeline.stations().get(index);
         final var tokens = new ArrayList<>(state.held());
         tokens.addAll(state.dropped());
-        if (!place.tokens().isEmpty() && this.pipeline.stations().get(index).operation().isTerminal()) {
-            tokens.addAll(snapshot.collected());
+        if (!place.tokens().isEmpty() && station.operation().isTerminal()) {
+            tokens.addAll(contentOf(station, snapshot.collected()));
         }
-        new ElementArea(canvas, place.column().width()).draw(tokens, tokens.size() - 1, place.column().x(), top,
-                _ -> Element.Look.PRESENT, token);
+        var important = tokens.size() - 1;
+        var current = token;
+        if (station.operation() == Operation.TO_SET && !tokens.isEmpty()) {
+            // a tracked element that has arrived is shown instead of the equal one, so that its way ends in the set
+            canvas.track().ifPresent(track -> snapshot.collected().stream()
+                    .filter(arrived -> track.tokens().contains(arrived.id()))
+                    .forEach(arrived -> tokens.replaceAll(shown -> shown.equals(arrived)
+                            && !track.tokens().contains(shown.id()) ? arrived : shown)));
+            // for an element that the set already contains, the equal one is shown
+            final var last = snapshot.collected().getLast();
+            important = tokens.indexOf(last);
+            if (token.equals(OptionalInt.of(last.id()))) {
+                current = OptionalInt.of(tokens.get(important).id());
+            }
+        }
+        new ElementArea(canvas, place.column().width()).draw(tokens, important, place.column().x(), top,
+                _ -> Element.Look.PRESENT, current);
     }
 
     private static void drawSource(final Canvas canvas, final Place place, final double top, final int supplied) {
@@ -339,7 +360,8 @@ final class ChainLayout {
                     yield Messages.format("diagram.supplied", String.valueOf(state.passed()), String.valueOf(source));
                 }
                 if (station.operation().isTerminal()) {
-                    yield Messages.format("diagram.collected", String.valueOf(snapshot.collected().size()));
+                    yield Messages.format("diagram.collected",
+                            String.valueOf(contentOf(station, snapshot.collected()).size()));
                 }
                 if (this.places.get(index).tokens().isEmpty()) {
                     yield "";

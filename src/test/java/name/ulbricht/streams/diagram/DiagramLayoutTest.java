@@ -150,6 +150,46 @@ class DiagramLayoutTest {
     }
 
     @Test
+    void aSetShowsEqualElementsOnlyOnce() {
+        final var pipeline = new Pipeline(new Station(Operation.NUMBERS).with(Parameter.VALUES, "1, 2, 1"),
+                new Station(Operation.TO_SET));
+        final var recording = Recorder.record(pipeline);
+
+        // the last step before the result takes the second 1
+        final var diagram = layout(pipeline, Optional.of(recording)).at(recording.steps().size() - 1,
+                OptionalInt.empty());
+
+        final var station = stationsOf(diagram).getLast().box();
+        final var elements = diagram.items().stream().filter(Item.Element.class::isInstance)
+                .map(Item.Element.class::cast).filter(element -> element.box().y() > station.bottom()
+                        && element.box().right() > station.x()).toList();
+        assertEquals(List.of("1", "2"), elements.stream().map(Item.Element::text).toList());
+        assertEquals(List.of(true, false), elements.stream().map(Item.Element::current).toList());
+        assertTrue(textsOf(diagram).contains("collected: 2"), () -> textsOf(diagram).toString());
+    }
+
+    @Test
+    void aSetShowsATrackedElementThatItAlreadyContains() {
+        final var pipeline = new Pipeline(new Station(Operation.NUMBERS).with(Parameter.VALUES, "1, 2, 1"),
+                new Station(Operation.TO_SET));
+        final var recording = Recorder.record(pipeline);
+        final var second = recording.source().getLast().id();
+        final var layout = layout(pipeline, Optional.of(recording));
+        final var end = recording.steps().size();
+
+        // the second 1 arrives in the last step before the result
+        for (var step = end - 2; step <= end; step++) {
+            final var diagram = layout.at(step, OptionalInt.empty(), Track.of(recording, second));
+            final var station = stationsOf(diagram).getLast().box();
+            final var tracked = diagram.items().stream().filter(Item.Element.class::isInstance)
+                    .map(Item.Element.class::cast).filter(element -> element.box().y() > station.bottom()
+                            && element.box().right() > station.x())
+                    .map(element -> element.tracking() == Item.Element.Tracking.RELATED).toList();
+            assertEquals(List.of(step > end - 2, false), tracked);
+        }
+    }
+
+    @Test
     void aCollectorShowsItsGroups() {
         final var pipeline = new Pipeline(new Station(Operation.NUMBERS), new Station(Operation.GROUPING_BY));
         final var recording = Recorder.record(pipeline);

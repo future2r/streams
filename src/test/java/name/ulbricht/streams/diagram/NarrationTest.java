@@ -51,6 +51,14 @@ class NarrationTest {
     }
 
     @Test
+    void tellsThatASetAlreadyContainsAnElement() {
+        final var texts = tell(new Pipeline(NUMBERS.with(Parameter.VALUES, "1, 1"), new Station(Operation.TO_SET)));
+
+        assertEquals("toSet takes 1.", texts.get(2));
+        assertEquals("toSet does not add 1: the set already contains an equal element.", texts.get(4));
+    }
+
+    @Test
     void tellsWhyNothingHappens() {
         assertEquals(List.of("There is no terminal operation, so nothing happens: streams are lazy."),
                 tell(new Pipeline(NUMBERS)));

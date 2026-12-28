@@ -59,7 +59,8 @@ public final class Narration {
                 default -> "narration.drop";
             }, value, name);
             case HOLD -> Messages.format("narration.hold", value, name);
-            case CONSUME -> Messages.format("narration.consume", value, name);
+            case CONSUME -> Messages.format(operation == Operation.TO_SET && isInSet(recording, index)
+                    ? "narration.consume.duplicate" : "narration.consume", value, name);
             case COMBINE -> Messages.format("narration.combine");
             case RESULT -> Messages.format("narration.result",
                     recording.result().map(result -> ValueTexts.text(result, 200)).orElse(""));
@@ -68,6 +69,14 @@ public final class Narration {
         final var sentence = text.endsWith("..") ? text.substring(0, text.length() - 1) : text;
         return recording.pipeline().parallel() && step.kind() != Step.Kind.RESULT
                 ? Messages.format("diagram.thread", String.valueOf(step.lane() + 1)) + ": " + sentence : sentence;
+    }
+
+    /// Tells whether the set already contains the element of a step. Every partial result of a parallel stream is a set
+    /// of its own.
+    private static boolean isInSet(final Recording recording, final int index) {
+        final var step = recording.steps().get(index);
+        return recording.steps().subList(0, index).stream().anyMatch(other -> other.kind() == Step.Kind.CONSUME
+                && other.part() == step.part() && other.token().equals(step.token()));
     }
 
     private static String emitted(final Recording recording, final Step step, final Operation operation) {
