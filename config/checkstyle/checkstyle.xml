@@ -27,6 +27,7 @@
         <module name="RedundantImport"/>
         <module name="UnusedImports"/>
         <module name="IllegalImport"/>
+        <module name="UnnecessaryFullyQualifiedType"/>
 
         <!-- Naming -->
         <module name="ConstantName"/>
@@ -62,6 +63,13 @@
         <module name="WhitespaceAfter"/>
         <module name="NoWhitespaceBefore"/>
         <module name="GenericWhitespace"/>
+        <!-- All tokens but PACKAGE_DEF: the Javadoc of a package-info.java stands directly above the package -->
+        <module name="EmptyLineSeparator">
+            <property name="tokens" value="IMPORT, STATIC_IMPORT, CLASS_DEF, INTERFACE_DEF, ENUM_DEF, STATIC_INIT,
+                INSTANCE_INIT, METHOD_DEF, CTOR_DEF, VARIABLE_DEF, RECORD_DEF, COMPACT_CTOR_DEF, ANNOTATION_FIELD_DEF"/>
+            <property name="allowNoEmptyLineBetweenFields" value="true"/>
+            <property name="allowMultipleEmptyLines" value="false"/>
+        </module>
         <module name="MethodParamPad"/>
         <module name="ParenPad"/>
         <module name="ModifierOrder"/>
@@ -71,6 +79,7 @@
         <module name="FinalLocalVariable">
             <property name="validateEnhancedForLoopVariable" value="true"/>
         </module>
+        <module name="FinalPatternVariable"/>
         <module name="FinalParameters">
             <property name="tokens" value="METHOD_DEF, CTOR_DEF, LITERAL_CATCH"/>
             <property name="ignoreUnnamedParameters" value="true"/>

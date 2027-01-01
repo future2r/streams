@@ -23,8 +23,8 @@ guessing.
 - Documentation describes the current state briefly: no history, no user manual, nothing the code already says.
 - Doc comments are Markdown only (`///`, JEP 467), never `/** */`.
 - `var` wherever the type stays exactly the same (not with `null`, lambdas, array initializers, widening or boxing).
-- `final` on every local variable, parameter and catch parameter that is not reassigned; instance fields always with
-  `this.` (Checkstyle enforces both).
+- `final` on every local variable, pattern variable, parameter and catch parameter that is not reassigned; instance fields always
+  with `this.` (Checkstyle enforces both).
 - `Main` in the root package only launches `StreamsApp`, the JavaFX application class.
 - Settings use `java.util.prefs` under `name/ulbricht/streams`; tests use the in-memory preferences factory.
 - Text files follow `.editorconfig`.
